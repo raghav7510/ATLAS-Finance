@@ -49,6 +49,7 @@ hr{border-color:#263650}
 .footerline{display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}
 .smallnote{font-size:10px;color:#8191aa;line-height:1.7}
 .tag{display:inline-block;border:1px solid #34486b;border-radius:20px;padding:5px 9px;color:#b0c0df;font:9px 'DM Mono';margin:3px 5px 3px 0}
+.floating-pulse{position:fixed;right:22px;bottom:22px;z-index:9999;background:rgba(13,25,42,.96);border:1px solid #526b9b;box-shadow:0 14px 45px #0008;border-radius:13px;padding:12px 15px;min-width:245px;backdrop-filter:blur(16px)}.floating-pulse .fp-head{font:9px 'DM Mono';letter-spacing:.13em;color:#a7baff;margin-bottom:9px}.floating-pulse .fp-row{display:flex;justify-content:space-between;gap:18px;padding:5px 0;border-top:1px solid #263650;font:10px 'DM Mono';color:#dce5f7}.floating-pulse .fp-up{color:#40d6ad}.floating-pulse .fp-down{color:#ff7888}.floating-pulse .fp-foot{font:8px 'DM Mono';color:#8292ad;margin-top:7px}
 </style>
 """,unsafe_allow_html=True)
 
@@ -440,6 +441,20 @@ else:
     for title,body in sections:
         panel_open("TERMS OF USE",title); st.markdown(body); panel_close()
     st.warning("This is a product-development draft, not legal advice or a lawyer-reviewed privacy policy. A separate privacy notice, data-retention policy, security review and jurisdiction-specific legal review are required before public production use.")
+
+# Floating market pulse: only renders provider-returned values, never simulated quotes.
+if "atlas_quotes" in st.session_state and st.session_state.atlas_quotes is not None:
+    fq=st.session_state.atlas_quotes
+    pieces=[]
+    for label in ["NIFTY 50","BANK NIFTY","SENSEX"]:
+        match=fq[fq["Instrument"]==label]
+        if len(match):
+            row=match.iloc[0]
+            if pd.notna(row["Price"]) and pd.notna(row["Change %"]):
+                css="fp-up" if row["Change %"]>=0 else "fp-down"
+                pieces.append(f'<div class="fp-row"><span>{label}</span><b class="{css}">{row["Change %"]:+.2f}%</b></div>')
+    if pieces:
+        st.markdown('<div class="floating-pulse"><div class="fp-head"><span class="live-dot"></span>ATLAS MARKET PULSE</div>'+''.join(pieces)+'<div class="fp-foot">Third-party quotes · may be delayed</div></div>',unsafe_allow_html=True)
 
 # Global footer, with section navigation
 st.markdown('<div class="footer"><div class="footerline"><span>◈ ATLAS FINANCE · INDIAN EQUITY RESEARCH WORKSPACE</span><span>Independent project · Development stage</span></div><hr><div class="footerline"><span>Market data: Yahoo Finance, third-party and potentially delayed. Verify independently.</span><span>Not investment advice · No order execution · No SEBI registration claimed</span></div></div>',unsafe_allow_html=True)
