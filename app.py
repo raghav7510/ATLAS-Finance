@@ -195,6 +195,7 @@ if page == "Overview":
         st.markdown("Upload holdings and daily prices in Data Studio. ATLAS will validate the files before enabling portfolio analytics.")
         if st.button("Open Data Studio", type="primary", key="intro_data"):
             st.session_state.active_page = "Data Studio"
+            st.session_state.nav_radio = "Data Studio"
             st.rerun()
     with right:
         st.markdown("**Explore the interface first**")
@@ -227,7 +228,7 @@ elif page == "Portfolio":
         section("EXPOSURE", "Holdings and allocation")
         latest = p.sort_values("date").groupby("symbol").tail(1).set_index("symbol")["close"]
         view = h.copy()
-        view["last_price"] = view.symbol.map(latest)
+        view["last_price"] = view.symbol.map(latest).fillna(view.avg_cost)
         view["market_value"] = view.quantity * view.last_price
         view["cost_value"] = view.quantity * view.avg_cost
         view["unrealised_pnl"] = view.market_value - view.cost_value
@@ -350,7 +351,7 @@ elif page == "Data Studio":
                 issues = validate_prices(candidate)
                 st.write(f'{len(candidate):,} rows · {candidate.symbol.nunique()} symbols')
                 if issues:
-                    st.error("\\n".join(issues))
+                    st.error("\n".join(issues))
                 else:
                     st.success("Price history passed basic validation.")
                     if st.button("Validate and load prices", type="primary"):
