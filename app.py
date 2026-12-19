@@ -1,420 +1,267 @@
 from __future__ import annotations
 
-import streamlit as st
+from datetime import date
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+import streamlit as st
 
-from atlas.engine import (
-    make_demo_prices, make_demo_holdings, portfolio_metrics, risk_metrics,
-    monte_carlo_paths, run_backtest, load_prices_csv, load_holdings_csv,
-    validate_prices,
-)
+st.set_page_config(page_title="ATLAS Finance", page_icon="◈", layout="wide", initial_sidebar_state="expanded")
 
-st.set_page_config(
-    page_title="ATLAS Finance | Intelligence Terminal",
-    page_icon="◈",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-
-# ---------------------------------------------------------------------------
-# Visual system
-# ---------------------------------------------------------------------------
+# ------------------------------ visual system ------------------------------
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
-:root {
-  --bg:#080d16; --panel:#0e1724; --panel2:#111e2d; --line:#203247;
-  --muted:#8295aa; --text:#e9f0f7; --accent:#79e0c2; --blue:#83aaff;
-}
-html, body, [class*="css"] {font-family:'Manrope',sans-serif;}
-.stApp {background:radial-gradient(ellipse at 78% -12%,#1a3045 0%,#0b1420 38%,#080d16 76%); color:var(--text);}
-.block-container {max-width:1480px; padding-top:1.25rem; padding-bottom:3rem;}
-[data-testid="stSidebar"] {background:#09121e; border-right:1px solid #1c2c3e;}
-[data-testid="stSidebar"] .block-container {padding-top:1.5rem;}
-[data-testid="stMetric"] {background:linear-gradient(145deg,#111f2f,#0d1826);border:1px solid #20354a;padding:16px 18px;border-radius:13px;}
-[data-testid="stMetricLabel"] {color:#93a6ba;}
-[data-testid="stMetricValue"] {color:#f2f7fb;font-weight:700;}
-.stButton>button {border-radius:9px;border:1px solid #31516a;background:#14283a;color:#eaf4fb;font-weight:650;min-height:43px;}
-.stButton>button[kind="primary"] {background:#79e0c2;color:#07151a;border:0;}
-.stButton>button:hover {border-color:#79e0c2;color:#79e0c2;}
-.stTabs [data-baseweb="tab-list"] {gap:8px;background:transparent;}
-.stTabs [data-baseweb="tab"] {background:#101c2a;border:1px solid #22354a;border-radius:8px;padding:8px 15px;}
-hr {border-color:#203247;}
-.atlas-brand {display:flex;align-items:center;gap:11px;margin:0 0 26px 2px;}
-.atlas-mark {width:37px;height:37px;border:1px solid #4c8d83;border-radius:11px;display:flex;align-items:center;justify-content:center;color:#79e0c2;font-size:21px;background:linear-gradient(145deg,#173a3a,#102234);}
-.atlas-name {font-weight:800;letter-spacing:.12em;color:#f2f6fa;font-size:15px;}
-.atlas-sub {font:10px 'DM Mono';letter-spacing:.16em;color:#6e879e;margin-top:2px;}
-.eyebrow {font:11px 'DM Mono';letter-spacing:.18em;text-transform:uppercase;color:#79e0c2;}
-.hero {border:1px solid #29445b;border-radius:22px;padding:44px 46px;background:linear-gradient(115deg,rgba(20,48,65,.97),rgba(12,24,39,.96) 60%,rgba(10,20,32,.98));position:relative;overflow:hidden;margin:8px 0 24px;}
-.hero:after {content:'◈';position:absolute;right:6%;top:2%;font-size:210px;color:rgba(121,224,194,.045);line-height:1;}
-.hero h1 {font-size:clamp(38px,5vw,64px);line-height:1.05;letter-spacing:-.055em;margin:15px 0 14px;color:#f4f8fb;font-weight:800;max-width:800px;}
-.hero p {font-size:16px;line-height:1.75;color:#a9bbcc;max-width:710px;margin:0;}
-.hero-foot {margin-top:28px;font:11px 'DM Mono';letter-spacing:.12em;color:#7690a7;}
-.section-head {margin:26px 0 14px;}
-.section-head .eyebrow {margin-bottom:6px;}
-.section-head h2 {font-size:25px;letter-spacing:-.035em;margin:0;color:#edf4f9;}
-.section-head p {color:#8da1b5;margin:5px 0 0;font-size:13px;}
-.module-card {background:linear-gradient(145deg,#122234,#0d1825);border:1px solid #20384e;border-radius:15px;padding:19px 19px 17px;min-height:145px;}
-.module-num {font:11px 'DM Mono';color:#79e0c2;letter-spacing:.12em;}
-.module-title {font-size:17px;font-weight:750;color:#edf4fa;margin:10px 0 5px;}
-.module-copy {font-size:12px;color:#8fa4b9;line-height:1.6;}
-.status-pill {display:inline-block;border:1px solid #33566a;border-radius:100px;padding:6px 10px;font:10px 'DM Mono';letter-spacing:.08em;color:#a8c6d4;background:#102334;}
-.status-empty {border-color:#536174;color:#aab7c5;background:#121d2a;}
-.status-sim {border-color:#8a6c3c;color:#f0c986;background:#2a2115;}
-.status-user {border-color:#367b68;color:#8ce3c7;background:#10271f;}
-.note {border-left:2px solid #79e0c2;background:#0e1c29;padding:12px 15px;color:#9fb2c5;font-size:12px;border-radius:0 8px 8px 0;}
-.smallmono {font:11px 'DM Mono';color:#7f94a9;letter-spacing:.06em;}
-div[data-testid="stDataFrame"] {border:1px solid #203247;border-radius:10px;overflow:hidden;}
+html, body, [class*="css"] {font-family:Manrope,sans-serif}
+.stApp {background:radial-gradient(circle at 85% 0%,#14233a 0%,#0a1220 36%,#080e18 78%);color:#e8eef7}
+[data-testid="stSidebar"] {background:#0b1422;border-right:1px solid #20344b}
+.block-container {max-width:1500px;padding-top:1.6rem}
+.hero {padding:27px 30px;border:1px solid #29415b;border-radius:18px;background:linear-gradient(120deg,#182e48,#0c1726);margin-bottom:20px}
+.kicker {font:11px 'DM Mono';letter-spacing:.17em;color:#70d6c4;text-transform:uppercase}
+.hero h1 {font-size:38px;letter-spacing:-.04em;color:#f4f8fc;margin:8px 0}
+.hero p {color:#a7b8ca;margin:0;max-width:900px}
+.card {background:linear-gradient(145deg,#14243a,#0e1a2b);border:1px solid #263a51;border-radius:14px;padding:16px 18px;min-height:110px}
+.card-label {font-size:11px;color:#91a6bd;text-transform:uppercase;letter-spacing:.1em}
+.card-value {font-size:27px;font-weight:800;color:#f5f8fc;margin-top:8px}
+.card-sub {font-size:12px;color:#75d8c2;margin-top:2px}
+div[data-testid="stMetric"] {background:#101e30;border:1px solid #263a51;padding:12px 15px;border-radius:12px}
+.stButton button {border-radius:9px;font-weight:700}
 </style>
 """, unsafe_allow_html=True)
 
-ACCENT = "#79e0c2"
-BLUE = "#83aaff"
-RED = "#ff8992"
-GRID = "#203247"
+TEAL="#69d5c0"; BLUE="#7ea9ff"; GRID="#223247"
 
-# ---------------------------------------------------------------------------
-# Session state: start empty. Never present fabricated holdings as user data.
-# ---------------------------------------------------------------------------
-for key, default in {
-    "prices": None,
-    "holdings": None,
-    "data_mode": "No data loaded",
-    "active_page": "Overview",
-}.items():
-    if key not in st.session_state:
-        st.session_state[key] = default
+def demo_prices(seed: int = 41) -> pd.DataFrame:
+    rng=np.random.default_rng(seed)
+    symbols=["INFY","TCS","HDFCBANK","ICICIBANK","RELIANCE","LT"]
+    start=[1450,3200,1450,900,2450,2800]
+    drift=[.00042,.00038,.00032,.00048,.00035,.00044]
+    vol=[.018,.016,.014,.017,.019,.018]
+    dates=pd.bdate_range(end=pd.Timestamp.today().normalize(),periods=520)
+    frames=[]
+    for s,p,mu,sigma in zip(symbols,start,drift,vol):
+        values=p*np.exp(np.cumsum(rng.normal(mu,sigma,len(dates))))
+        frames.append(pd.DataFrame({"date":dates,"symbol":s,"close":values}))
+    return pd.concat(frames,ignore_index=True)
 
-def has_prices():
-    return isinstance(st.session_state.prices, pd.DataFrame) and not st.session_state.prices.empty
+def demo_holdings():
+    return pd.DataFrame([["INFY",12,1450.],["TCS",5,3200.],["HDFCBANK",18,1450.],
+        ["ICICIBANK",15,900.],["RELIANCE",7,2450.],["LT",3,2800.]],
+        columns=["symbol","quantity","avg_cost"])
 
-def has_holdings():
-    return isinstance(st.session_state.holdings, pd.DataFrame) and not st.session_state.holdings.empty
+def wide_prices(p):
+    required={"date","symbol","close"}
+    if p is None or p.empty or not required.issubset(p.columns):
+        raise ValueError("Price history must contain date, symbol and close observations.")
+    x=p[list(required)].copy()
+    x["date"]=pd.to_datetime(x.date,errors="coerce")
+    x["symbol"]=x.symbol.astype(str).str.upper().str.strip()
+    x["close"]=pd.to_numeric(x.close,errors="coerce")
+    x=x.dropna()
+    x=x[x.close>0]
+    if x.empty: raise ValueError("No valid positive price observations were found.")
+    return x.pivot_table(index="date",columns="symbol",values="close",aggfunc="last").sort_index().ffill()
 
-def ready_portfolio():
-    return has_prices() and has_holdings()
+def clean_holdings(h):
+    required={"symbol","quantity","avg_cost"}
+    if h is None or h.empty or not required.issubset(h.columns):
+        raise ValueError("Holdings must contain symbol, quantity and avg_cost.")
+    x=h[["symbol","quantity","avg_cost"]].copy()
+    x["symbol"]=x.symbol.astype(str).str.upper().str.strip()
+    x["quantity"]=pd.to_numeric(x.quantity,errors="coerce")
+    x["avg_cost"]=pd.to_numeric(x.avg_cost,errors="coerce")
+    if x.isna().any().any() or (x[["quantity","avg_cost"]]<=0).any().any():
+        raise ValueError("Holdings contain invalid symbols, quantities or average costs.")
+    x["cost"]=x.quantity*x.avg_cost
+    x=x.groupby("symbol",as_index=False).agg(quantity=("quantity","sum"),cost=("cost","sum"))
+    x["avg_cost"]=x.cost/x.quantity
+    return x[["symbol","quantity","avg_cost"]]
 
-def money(x):
-    return f"₹{x:,.0f}"
+def portfolio(h,p):
+    h=clean_holdings(h); w=wide_prices(p)
+    latest=w.iloc[-1]
+    h["last_price"]=h.symbol.map(latest)
+    h["price_covered"]=h.last_price.notna()
+    h["last_price"]=h.last_price.fillna(h.avg_cost)
+    h["market_value"]=h.quantity*h.last_price
+    h["cost_value"]=h.quantity*h.avg_cost
+    total=float(h.market_value.sum()); cost=float(h.cost_value.sum())
+    coverage=float(h.loc[h.price_covered,"market_value"].sum()/total*100) if total else 0
+    returns=w.pct_change().dropna()
+    held=h.loc[h.price_covered,"symbol"].tolist()
+    curve=pd.DataFrame()
+    if held and len(held)==len(h):
+        weights=(h.set_index("symbol").loc[held,"market_value"]/total).values
+        r=returns[held].fillna(0).values@weights
+        curve=pd.DataFrame({"date":returns.index,"portfolio":cost*np.cumprod(1+r)})
+    h["pnl"]=h.market_value-h.cost_value
+    h["return_pct"]=h.pnl/h.cost_value*100
+    h["weight_pct"]=h.market_value/total*100
+    return h,{"value":total,"cost":cost,"pnl":total-cost,"return_pct":(total/cost-1)*100,
+              "coverage":coverage,"curve":curve}
 
-def section(kicker, title, subtitle=""):
-    st.markdown(
-        f'<div class="section-head"><div class="eyebrow">{kicker}</div><h2>{title}</h2><p>{subtitle}</p></div>',
-        unsafe_allow_html=True,
-    )
+def backtest(p,symbol,short,long):
+    x=p[p.symbol==symbol].sort_values("date").copy()
+    if len(x)<long+2: raise ValueError(f"{symbol}: need at least {long+2} observations.")
+    x["return"]=x.close.pct_change().fillna(0)
+    x["fast"]=x.close.rolling(short).mean()
+    x["slow"]=x.close.rolling(long).mean()
+    x["position"]=(x.fast>x.slow).astype(int).shift(1).fillna(0)
+    x["strategy"]=np.cumprod(1+x.position*x["return"])
+    x["buy_hold"]=np.cumprod(1+x["return"])
+    peak=x.strategy.cummax()
+    return x,{"strategy":(x.strategy.iloc[-1]-1)*100,"buy_hold":(x.buy_hold.iloc[-1]-1)*100,
+              "drawdown":((x.strategy/peak)-1).min()*100,"trades":int(x.position.diff().fillna(0).eq(1).sum())}
 
-def make_chart(fig, height=340):
-    fig.update_layout(
-        template="plotly_dark",
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Manrope", color="#c6d3df", size=11),
-        margin=dict(l=8, r=8, t=28, b=8),
-        height=height,
-        xaxis_gridcolor=GRID,
-        yaxis_gridcolor=GRID,
-        legend=dict(orientation="h", y=1.08, x=0),
-    )
-    st.plotly_chart(fig, use_container_width=True, config={"displaylogo": False})
+def chart(fig,height=340):
+    fig.update_layout(template="plotly_dark",paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Manrope",color="#dce6f2",size=11),margin=dict(l=8,r=8,t=28,b=8),height=height,
+        legend=dict(orientation="h",y=1.08,x=0),xaxis=dict(gridcolor=GRID),yaxis=dict(gridcolor=GRID))
+    return fig
 
-def data_status():
-    mode = st.session_state.data_mode
-    if mode == "Simulated research data":
-        return '<span class="status-pill status-sim">SIMULATED DATA</span>'
-    if mode == "User-imported data":
-        return '<span class="status-pill status-user">USER-IMPORTED DATA</span>'
-    return '<span class="status-pill status-empty">AWAITING DATA</span>'
+def hero(k,t,d):
+    st.markdown(f'<div class="hero"><div class="kicker">{k}</div><h1>{t}</h1><p>{d}</p></div>',unsafe_allow_html=True)
 
-def require_portfolio():
-    if not ready_portfolio():
-        st.markdown(
-            '<div class="note"><b>Portfolio analytics are unavailable.</b> Import both a holdings file and matching price history, or explicitly load the simulated research dataset. No portfolio values have been assumed.</div>',
-            unsafe_allow_html=True,
-        )
-        return False
-    return True
+def metric(label,value,sub=""):
+    st.markdown(f'<div class="card"><div class="card-label">{label}</div><div class="card-value">{value}</div><div class="card-sub">{sub}</div></div>',unsafe_allow_html=True)
 
-# ---------------------------------------------------------------------------
-# Navigation
-# ---------------------------------------------------------------------------
-with st.sidebar:
-    st.markdown(
-        '<div class="atlas-brand"><div class="atlas-mark">◈</div><div><div class="atlas-name">ATLAS FINANCE</div><div class="atlas-sub">INTELLIGENCE TERMINAL</div></div></div>',
-        unsafe_allow_html=True,
-    )
-    st.markdown('<div class="smallmono">WORKSPACE</div>', unsafe_allow_html=True)
-    page = st.radio(
-        "Navigation",
-        ["Overview", "Portfolio", "Equity Research", "Quant Lab", "Risk Lab", "Data Studio", "Research Notes"],
-        label_visibility="collapsed",
-        index=["Overview", "Portfolio", "Equity Research", "Quant Lab", "Risk Lab", "Data Studio", "Research Notes"].index(st.session_state.active_page),
-        key="nav_radio",
-    )
-    st.session_state.active_page = page
-    st.divider()
-    st.markdown('<div class="smallmono">DATA ENVIRONMENT</div>', unsafe_allow_html=True)
-    st.markdown(data_status(), unsafe_allow_html=True)
-    st.caption(f"Prices: {'loaded' if has_prices() else 'not loaded'}")
-    st.caption(f"Holdings: {'loaded' if has_holdings() else 'not loaded'}")
-    st.divider()
-    st.caption("ATLAS / BUILD 0.2")
-    st.caption("Research software · Not an execution venue")
+if "prices" not in st.session_state: st.session_state.prices=demo_prices()
+if "holdings" not in st.session_state: st.session_state.holdings=demo_holdings()
 
-# ---------------------------------------------------------------------------
-# Overview / introduction
-# ---------------------------------------------------------------------------
-if page == "Overview":
-    st.markdown(
-        f"""
-        <div class="hero">
-          <div class="eyebrow">FINANCIAL INTELLIGENCE · RESEARCH · DECISION ENGINEERING</div>
-          <h1>See the signal.<br>Understand the risk.<br>Make better decisions.</h1>
-          <p>ATLAS is a financial intelligence workspace built to bring portfolio diagnostics, company research, quantitative testing and risk analysis into one disciplined environment.</p>
-          <div class="hero-foot">A RESEARCH TERMINAL FOR THE MODERN FINTECH INVESTOR &nbsp; / &nbsp; {data_status()}</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    section("THE PLATFORM", "One workspace. Multiple lenses.", "A connected set of research tools designed around evidence, not noise.")
-    modules = [
-        ("01", "Portfolio intelligence", "Holdings, exposure, performance, concentration and downside-risk diagnostics."),
-        ("02", "Equity research", "A structured workspace for company fundamentals, valuation and peer analysis."),
-        ("03", "Quantitative lab", "Test systematic hypotheses, inspect trade behaviour and compare against benchmarks."),
-        ("04", "Risk engineering", "Historical risk measures, stress scenarios and distribution-aware portfolio analysis."),
-    ]
-    cols = st.columns(4)
-    for col, (num, title, copy) in zip(cols, modules):
-        with col:
-            st.markdown(f'<div class="module-card"><div class="module-num">{num} / ATLAS</div><div class="module-title">{title}</div><div class="module-copy">{copy}</div></div>', unsafe_allow_html=True)
-    section("GET STARTED", "Bring your own data", "Your workspace starts empty. Nothing is presented as your portfolio until you import it.")
-    left, right = st.columns([1.15, 1])
+st.sidebar.markdown("## ◈ ATLAS")
+st.sidebar.caption("FINANCIAL INTELLIGENCE WORKSTATION")
+page=st.sidebar.radio("WORKSPACE",["Command Centre","Portfolio Intelligence","Quant Lab","Risk Lab","Data Workbench","Methodology & Disclosures"])
+st.sidebar.divider()
+st.sidebar.caption(f"{len(st.session_state.prices):,} price observations")
+st.sidebar.caption(f"{len(st.session_state.holdings):,} positions")
+st.sidebar.caption("DEMO MODE · Synthetic data")
+st.sidebar.caption("No broker connection or order execution.")
+
+p=st.session_state.prices.copy(); h=st.session_state.holdings.copy()
+
+if page=="Command Centre":
+    hero("ATLAS FINANCE / COMMAND CENTRE","Your financial intelligence, connected.",
+         "A research workstation for portfolio analytics, systematic strategy experiments and risk diagnostics.")
+    holdings,m=portfolio(h,p)
+    a,b,c,d=st.columns(4)
+    with a: metric("Portfolio value",f"₹{m['value']:,.0f}","Current marked value")
+    with b: metric("Unrealised P&L",f"₹{m['pnl']:,.0f}",f"{m['return_pct']:+.2f}% vs cost")
+    with c: metric("Price coverage",f"{m['coverage']:.1f}%","Portfolio value matched to prices")
+    with d: metric("Largest position",f"{holdings.weight_pct.max():.1f}%","Concentration indicator")
+    left,right=st.columns([1.5,1])
     with left:
-        st.markdown("**Connect a real portfolio dataset**")
-        st.markdown("Upload holdings and daily prices in Data Studio. ATLAS will validate the files before enabling portfolio analytics.")
-        if st.button("Open Data Studio", type="primary", key="intro_data"):
-            st.session_state.active_page = "Data Studio"
-            st.session_state.nav_radio = "Data Studio"
-            st.rerun()
+        st.subheader("Portfolio trajectory")
+        if m["curve"].empty: st.warning("Full portfolio trajectory unavailable because one or more holdings lack complete price coverage.")
+        else: st.plotly_chart(chart(px.line(m["curve"],x="date",y="portfolio",color_discrete_sequence=[TEAL]),320),use_container_width=True)
     with right:
-        st.markdown("**Explore the interface first**")
-        st.markdown("Load a clearly labelled simulated dataset if you want to inspect the analytics before importing your own information.")
-        if st.button("Load simulated research data", key="intro_demo"):
-            st.session_state.prices = make_demo_prices()
-            st.session_state.holdings = make_demo_holdings()
-            st.session_state.data_mode = "Simulated research data"
-            st.rerun()
-    st.markdown('<div class="note">Data integrity rule: simulated figures are never loaded automatically and are never labelled as your actual holdings. User-imported data and simulated data remain visibly distinguished.</div>', unsafe_allow_html=True)
-    st.markdown("")
-    st.markdown('<div class="smallmono">ATLAS FINANCE / PRIVATE RESEARCH WORKSPACE / 2026</div>', unsafe_allow_html=True)
+        st.subheader("Capital allocation")
+        st.plotly_chart(chart(px.pie(holdings,names="symbol",values="market_value",hole=.65),320),use_container_width=True)
+    st.subheader("Research modules")
+    cols=st.columns(4)
+    for c,(n,t,desc) in zip(cols,[("01","Portfolio","Holdings and performance"),("02","Quant Lab","Moving-average strategy research"),("03","Risk Lab","Historical risk and scenarios"),("04","Workbench","Validated data imports")]):
+        with c: metric(f"MODULE {n}",t,desc)
+    st.info("The included price history is synthetic and reproducible. Import your own data in Data Workbench before interpreting results.")
 
-# ---------------------------------------------------------------------------
-# Portfolio
-# ---------------------------------------------------------------------------
-elif page == "Portfolio":
-    section("01 / PORTFOLIO INTELLIGENCE", "Portfolio diagnostics", "A transparent view of holdings, exposure and historical behaviour.")
-    if require_portfolio():
-        p = st.session_state.prices
-        h = st.session_state.holdings
-        m = portfolio_metrics(h, p)
-        r = risk_metrics(h, p)
-        st.markdown(data_status(), unsafe_allow_html=True)
-        a, b, c, d = st.columns(4)
-        a.metric("Portfolio market value", money(m["market_value"]))
-        b.metric("Unrealised P&L", money(m["pnl"]), f'{m["return_pct"]:+.2f}%')
-        c.metric("Annualised volatility", f'{r["volatility"]:.2f}%')
-        d.metric("Largest position", f'{m["largest_weight"]:.1f}%')
-        section("EXPOSURE", "Holdings and allocation")
-        latest = p.sort_values("date").groupby("symbol").tail(1).set_index("symbol")["close"]
-        view = h.copy()
-        view["last_price"] = view.symbol.map(latest).fillna(view.avg_cost)
-        view["market_value"] = view.quantity * view.last_price
-        view["cost_value"] = view.quantity * view.avg_cost
-        view["unrealised_pnl"] = view.market_value - view.cost_value
-        view["return_pct"] = view.unrealised_pnl / view.cost_value * 100
-        view["weight_pct"] = view.market_value / view.market_value.sum() * 100
-        x, y = st.columns([1.25, 1])
-        with x:
-            st.dataframe(view, use_container_width=True, hide_index=True)
-        with y:
-            make_chart(px.pie(view, names="symbol", values="market_value", hole=.68, color_discrete_sequence=[ACCENT, BLUE, "#d9b36c", "#a78bfa", "#e28a9a", "#7da7c7"]), 330)
-        section("DOWNSIDE PROFILE", "Historical risk estimates", "Estimates are based only on the imported or explicitly simulated price sample.")
-        a, b, c = st.columns(3)
-        a.metric("Maximum drawdown", f'{r["max_drawdown"]:.2f}%')
-        b.metric("Historical VaR · 95%", money(r["var_95"]))
-        c.metric("Expected shortfall · 95%", money(r["es_95"]))
-        st.markdown('<div class="note">These are historical estimates, not forecasts. They are sensitive to the selected time window, missing observations and portfolio-weight assumptions.</div>', unsafe_allow_html=True)
+elif page=="Portfolio Intelligence":
+    hero("MODULE 01 / PORTFOLIO","Understand what you own.","Position sizing, cost basis, unrealised returns and data coverage.")
+    holdings,m=portfolio(h,p)
+    cols=st.columns(4)
+    for col,(label,value) in zip(cols,[("Market value",f"₹{m['value']:,.0f}"),("Cost basis",f"₹{m['cost']:,.0f}"),("Unrealised P&L",f"₹{m['pnl']:,.0f}"),("Return",f"{m['return_pct']:+.2f}%")]):
+        with col: metric(label,value)
+    st.subheader("Holdings ledger")
+    st.dataframe(holdings.style.format({"avg_cost":"₹{:,.2f}","last_price":"₹{:,.2f}","market_value":"₹{:,.0f}","cost_value":"₹{:,.0f}","pnl":"₹{:,.0f}","return_pct":"{:+.2f}%","weight_pct":"{:.2f}%"}),use_container_width=True,hide_index=True)
+    if m["coverage"]<100: st.warning(f"Only {m['coverage']:.1f}% of portfolio value has matching price history. Unmatched positions are valued at cost for display and excluded from full-portfolio trajectory.")
+    st.plotly_chart(chart(px.bar(holdings,x="symbol",y="weight_pct",color="return_pct",color_continuous_scale=["#ff7f87","#f2c879",TEAL]),320),use_container_width=True)
 
-# ---------------------------------------------------------------------------
-# Equity Research
-# ---------------------------------------------------------------------------
-elif page == "Equity Research":
-    section("02 / EQUITY RESEARCH", "Company research workspace", "A structured research surface. No fabricated fundamentals or stale market prices are displayed.")
-    st.markdown('<div class="note"><b>Data connection not configured.</b> ATLAS currently has no verified fundamental-data provider. This module will not invent revenue, earnings, valuation or analyst-consensus figures.</div>', unsafe_allow_html=True)
-    st.markdown("")
-    ticker = st.text_input("Company ticker / NSE symbol", placeholder="e.g. INFY, TCS, ICICIBANK").strip().upper()
-    if ticker:
-        st.markdown(f"### Research dossier · {ticker}")
-        st.info("Company identity and current financial statements require a verified market-data source. Provider integration is the next engineering step.")
-        st.markdown("**Research checklist**")
-        st.markdown("- Business model and segment economics\n- Revenue growth and earnings quality\n- Operating cash flow versus reported profit\n- Return on invested capital and capital intensity\n- Balance sheet, debt maturity and contingent liabilities\n- Promoter / institutional ownership and pledge\n- Valuation versus history and comparable businesses\n- Key catalysts, disconfirming evidence and downside cases")
+elif page=="Quant Lab":
+    hero("MODULE 02 / QUANTITATIVE RESEARCH","Test the rule, not the story.","A transparent long-only moving-average crossover experiment. Results are historical and not predictive.")
+    symbols=sorted(p.symbol.astype(str).unique())
+    col1,col2,col3=st.columns(3)
+    with col1: symbol=st.selectbox("Instrument",symbols,index=0)
+    with col2: short=st.slider("Short moving average",5,50,15)
+    with col3: long=st.slider("Long moving average",20,150,50)
+    if short>=long: st.error("Short window must be smaller than long window.")
     else:
-        st.markdown("**Research protocol**")
-        st.markdown("Select a company symbol to open a structured diligence checklist. Verified financial metrics will appear only after a data provider is connected.")
+        try:
+            x,res=backtest(p,symbol,short,long)
+            a,b,c,d=st.columns(4)
+            with a: metric("Strategy return",f"{res['strategy']:+.2f}%")
+            with b: metric("Buy & hold",f"{res['buy_hold']:+.2f}%")
+            with c: metric("Max drawdown",f"{res['drawdown']:.2f}%")
+            with d: metric("Entries",str(res["trades"]))
+            fig=go.Figure()
+            fig.add_trace(go.Scatter(x=x.date,y=x.strategy*100,name="Strategy",line=dict(color=TEAL,width=2)))
+            fig.add_trace(go.Scatter(x=x.date,y=x.buy_hold*100,name="Buy & hold",line=dict(color=BLUE,width=2)))
+            st.plotly_chart(chart(fig,400),use_container_width=True)
+            st.caption("Method: signal is shifted by one observation to reduce look-ahead bias. No brokerage, taxes, slippage, liquidity constraints or corporate-action adjustment.")
+        except ValueError as e: st.error(str(e))
 
-# ---------------------------------------------------------------------------
-# Quant Lab
-# ---------------------------------------------------------------------------
-elif page == "Quant Lab":
-    section("03 / QUANTITATIVE LAB", "Strategy research", "Inspect a systematic rule against the same underlying price series.")
-    if not has_prices():
-        st.info("Load price history in Data Studio to enable strategy testing.")
-    else:
-        p = st.session_state.prices
-        symbols = sorted(p.symbol.unique())
-        symbol = st.selectbox("Instrument", symbols)
-        short = st.slider("Short moving average", 3, 60, 15)
-        long = st.slider("Long moving average", 10, 180, 50)
-        if short >= long:
-            st.warning("The short window must be smaller than the long window.")
-        else:
-            out = run_backtest(p[p.symbol == symbol], short, long)
-            a, b, c, d = st.columns(4)
-            a.metric("Strategy return", f'{out["strategy_return"]:+.2f}%')
-            b.metric("Buy & hold return", f'{out["buy_hold_return"]:+.2f}%')
-            c.metric("Maximum drawdown", f'{out["max_drawdown"]:.2f}%')
-            d.metric("Entries", out["trades"])
-            fig = go.Figure()
-            fig.add_trace(go.Scatter(x=out["curve"].date, y=out["curve"].strategy, name="Strategy", line=dict(color=ACCENT, width=2)))
-            fig.add_trace(go.Scatter(x=out["curve"].date, y=out["curve"].buy_hold, name="Buy & hold", line=dict(color=BLUE, width=2)))
-            make_chart(fig, 390)
-            st.subheader("Trade log")
-            st.dataframe(out["trades_table"], use_container_width=True, hide_index=True)
-            st.markdown('<div class="note">Prototype limitation: this backtest excludes brokerage, taxes, slippage, market impact, corporate actions and survivorship bias. It is not execution-ready evidence.</div>', unsafe_allow_html=True)
+elif page=="Risk Lab":
+    hero("MODULE 03 / RISK","Quantify downside exposure.","Historical volatility, drawdown and parametric scenario ranges from available price history.")
+    try:
+        holdings,m=portfolio(h,p); w=wide_prices(p); rets=w.pct_change().dropna()
+        matched=holdings[holdings.price_covered]
+        if matched.empty: raise ValueError("No holdings match the price history.")
+        mv=matched.market_value.sum()
+        weights=(matched.set_index("symbol").market_value/mv)
+        port=rets[weights.index].fillna(0).values@weights.values
+        vol=np.std(port,ddof=1)*np.sqrt(252)*100
+        q=np.quantile(port,.05); tail=port[port<=q]
+        var=-q*mv; es=-tail.mean()*mv
+        wealth=np.cumprod(1+port); dd=(wealth/np.maximum.accumulate(wealth)-1)*100
+        a,b,c,d=st.columns(4)
+        with a: metric("Annualised volatility",f"{vol:.2f}%")
+        with b: metric("Historical VaR 95%",f"₹{var:,.0f}","One-day loss threshold")
+        with c: metric("Expected shortfall 95%",f"₹{es:,.0f}","Average loss in worst 5%")
+        with d: metric("Max drawdown",f"{dd.min():.2f}%")
+        if m["coverage"]<100: st.warning(f"Risk metrics cover {m['coverage']:.1f}% of portfolio value only.")
+        st.plotly_chart(chart(px.line(pd.DataFrame({"date":rets.index,"drawdown":dd}),x="date",y="drawdown"),350),use_container_width=True)
+        st.caption("Historical estimates are sample-dependent and backward-looking. They do not capture all tail, liquidity or correlation risks.")
+    except (ValueError,KeyError) as e: st.warning(str(e))
 
-# ---------------------------------------------------------------------------
-# Risk Lab
-# ---------------------------------------------------------------------------
-elif page == "Risk Lab":
-    section("04 / RISK ENGINEERING", "Risk and scenario analysis", "Historical estimates and simplified distribution scenarios.")
-    if require_portfolio():
-        p = st.session_state.prices
-        h = st.session_state.holdings
-        r = risk_metrics(h, p)
-        a, b, c, d = st.columns(4)
-        a.metric("Annualised volatility", f'{r["volatility"]:.2f}%')
-        b.metric("Maximum drawdown", f'{r["max_drawdown"]:.2f}%')
-        c.metric("95% historical VaR", money(r["var_95"]))
-        d.metric("95% expected shortfall", money(r["es_95"]))
-        horizon = st.slider("Scenario horizon · trading days", 20, 252, 126)
-        sims = st.select_slider("Number of paths", options=[500, 1000, 2500, 5000], value=1000)
-        mc = monte_carlo_paths(h, p, days=horizon, n_sims=sims)
-        fig = go.Figure()
-        for i in range(min(70, sims)):
-            fig.add_trace(go.Scatter(y=mc["paths"][:, i], mode="lines", line=dict(width=.55, color="rgba(121,224,194,.13)"), showlegend=False, hoverinfo="skip"))
-        fig.add_trace(go.Scatter(y=mc["p50"], name="Median", line=dict(color=ACCENT, width=3)))
-        fig.add_trace(go.Scatter(y=mc["p05"], name="5th percentile", line=dict(color=RED, dash="dash")))
-        fig.add_trace(go.Scatter(y=mc["p95"], name="95th percentile", line=dict(color=BLUE, dash="dash")))
-        make_chart(fig, 410)
-        st.markdown('<div class="note">Monte Carlo is a simplified normal-return model. It does not model fat tails, volatility clustering, liquidity shocks or time-varying correlations.</div>', unsafe_allow_html=True)
+elif page=="Data Workbench":
+    hero("MODULE 04 / DATA","Bring your own research data.","Import price history and holdings with schema checks before applying them to the workspace.")
+    kind=st.radio("Dataset",["Price history","Holdings"],horizontal=True)
+    uploaded=st.file_uploader("Upload CSV or Excel workbook",type=["csv","xlsx"])
+    if uploaded:
+        try:
+            raw=pd.read_csv(uploaded) if uploaded.name.lower().endswith(".csv") else pd.read_excel(uploaded)
+            st.write("Source preview")
+            st.dataframe(raw.head(20),use_container_width=True,hide_index=True)
+            if kind=="Price history":
+                st.caption("Required fields: date, symbol, close")
+                mapping={"date":st.selectbox("Date column",raw.columns,index=0),"symbol":st.selectbox("Symbol column",raw.columns,index=min(1,len(raw.columns)-1)),"close":st.selectbox("Close column",raw.columns,index=min(2,len(raw.columns)-1))}
+                if st.button("Validate and import prices",type="primary"):
+                    out=raw.rename(columns={v:k for k,v in mapping.items()})[["date","symbol","close"]].copy()
+                    out["date"]=pd.to_datetime(out.date,errors="coerce"); out["symbol"]=out.symbol.astype(str).str.upper().str.strip(); out["close"]=pd.to_numeric(out.close,errors="coerce")
+                    bad=out.isna().any(axis=1)|(out.close<=0)|out.duplicated(["date","symbol"],keep=False)
+                    st.write({"rows":len(out),"accepted":int((~bad).sum()),"rejected":int(bad.sum())})
+                    if (~bad).sum():
+                        st.session_state.prices=out.loc[~bad].reset_index(drop=True); st.success("Validated price data applied to this session.")
+            else:
+                st.caption("Required fields: symbol, quantity, avg_cost")
+                mapping={"symbol":st.selectbox("Symbol column",raw.columns,index=0),"quantity":st.selectbox("Quantity column",raw.columns,index=min(1,len(raw.columns)-1)),"avg_cost":st.selectbox("Average cost column",raw.columns,index=min(2,len(raw.columns)-1))}
+                if st.button("Validate and import holdings",type="primary"):
+                    out=raw.rename(columns={v:k for k,v in mapping.items()})[["symbol","quantity","avg_cost"]].copy()
+                    out["symbol"]=out.symbol.astype(str).str.upper().str.strip(); out["quantity"]=pd.to_numeric(out.quantity,errors="coerce"); out["avg_cost"]=pd.to_numeric(out.avg_cost,errors="coerce")
+                    bad=out.isna().any(axis=1)|(out[["quantity","avg_cost"]]<=0).any(axis=1)
+                    st.write({"rows":len(out),"accepted":int((~bad).sum()),"rejected":int(bad.sum())})
+                    if (~bad).sum():
+                        st.session_state.holdings=clean_holdings(out.loc[~bad]); st.success("Validated holdings applied to this session.")
+        except Exception as e: st.error(f"Import failed: {e}")
+    col1,col2=st.columns(2)
+    with col1: st.download_button("Download current prices",p.to_csv(index=False).encode(), "atlas_prices.csv","text/csv")
+    with col2: st.download_button("Download current holdings",h.to_csv(index=False).encode(), "atlas_holdings.csv","text/csv")
+    st.caption("Uploads are held in the active Streamlit session only; no persistent account storage is configured.")
 
-# ---------------------------------------------------------------------------
-# Data Studio
-# ---------------------------------------------------------------------------
-elif page == "Data Studio":
-    section("05 / DATA STUDIO", "Connect your financial data", "Import, validate and inspect the data before using it in analytical modules.")
-    st.markdown(data_status(), unsafe_allow_html=True)
-    left, right = st.columns(2)
-    with left:
-        st.markdown("### Holdings file")
-        st.caption("Required columns: symbol, quantity, avg_cost")
-        hf = st.file_uploader("Upload holdings CSV", type=["csv"], key="holdings_upload")
-        if hf:
-            try:
-                candidate = load_holdings_csv(hf)
-                st.dataframe(candidate, use_container_width=True, hide_index=True)
-                if st.button("Validate and load holdings", type="primary"):
-                    st.session_state.holdings = candidate
-                    st.session_state.data_mode = "User-imported data"
-                    st.success("Holdings loaded.")
-                    st.rerun()
-            except Exception as exc:
-                st.error(f"Holdings validation failed: {exc}")
-    with right:
-        st.markdown("### Price history file")
-        st.caption("Required columns: date, symbol, close")
-        pf = st.file_uploader("Upload daily price history CSV", type=["csv"], key="prices_upload")
-        if pf:
-            try:
-                candidate = load_prices_csv(pf)
-                issues = validate_prices(candidate)
-                st.write(f'{len(candidate):,} rows · {candidate.symbol.nunique()} symbols')
-                if issues:
-                    st.error("\n".join(issues))
-                else:
-                    st.success("Price history passed basic validation.")
-                    if st.button("Validate and load prices", type="primary"):
-                        st.session_state.prices = candidate
-                        st.session_state.data_mode = "User-imported data"
-                        st.success("Price history loaded.")
-                        st.rerun()
-            except Exception as exc:
-                st.error(f"Price validation failed: {exc}")
-    st.divider()
-    st.markdown("### Dataset controls")
-    st.caption("Simulated data is optional and clearly marked. It is never loaded automatically.")
-    if st.button("Load simulated research dataset"):
-        st.session_state.prices = make_demo_prices()
-        st.session_state.holdings = make_demo_holdings()
-        st.session_state.data_mode = "Simulated research data"
-        st.success("Simulated dataset loaded and labelled.")
-        st.rerun()
-    if st.button("Clear workspace data"):
-        st.session_state.prices = None
-        st.session_state.holdings = None
-        st.session_state.data_mode = "No data loaded"
-        st.rerun()
-    if has_prices():
-        st.markdown("**Loaded price sample**")
-        st.dataframe(st.session_state.prices.head(12), use_container_width=True, hide_index=True)
-    if has_holdings():
-        st.markdown("**Loaded holdings**")
-        st.dataframe(st.session_state.holdings, use_container_width=True, hide_index=True)
-    st.markdown('<div class="note">Uploads are currently session-scoped and are not stored in a persistent database. A Streamlit session restart may clear imported data.</div>', unsafe_allow_html=True)
-
-# ---------------------------------------------------------------------------
-# Research Notes
-# ---------------------------------------------------------------------------
-elif page == "Research Notes":
-    section("06 / RESEARCH NOTES", "Build an investment case", "A structured note template for recording evidence, thesis and disconfirming signals.")
-    with st.form("research_note"):
-        ticker = st.text_input("Company / instrument", placeholder="NSE symbol")
-        thesis = st.text_area("Investment thesis", height=120, placeholder="What is the market misunderstanding?")
-        evidence = st.text_area("Supporting evidence", height=120, placeholder="Financials, cash flow, industry structure, management execution...")
-        risks = st.text_area("Key risks and disconfirming evidence", height=100)
-        horizon = st.selectbox("Research horizon", ["Short term", "1–2 years", "3–5 years", "5+ years"])
-        submitted = st.form_submit_button("Generate research note", type="primary")
-    if submitted:
-        note = f"""ATLAS FINANCE — RESEARCH NOTE
-
-Instrument: {ticker or 'Not specified'}
-Research horizon: {horizon}
-
-THESIS
-{thesis or 'Not yet documented.'}
-
-SUPPORTING EVIDENCE
-{evidence or 'Not yet documented.'}
-
-RISKS / DISCONFIRMING EVIDENCE
-{risks or 'Not yet documented.'}
-
-STATUS
-Research draft. Claims and source documents require independent verification.
-"""
-        st.text_area("Research note output", note, height=360)
-        st.download_button("Download research note", note.encode("utf-8"), "atlas_research_note.txt", "text/plain")
-
-st.divider()
-st.markdown('<div class="smallmono">ATLAS FINANCE / DECISION ENGINEERING / RESEARCH SOFTWARE — NOT A BROKER OR INVESTMENT ADVISER</div>', unsafe_allow_html=True)
+else:
+    hero("TRUST / GOVERNANCE","Methodology and disclosures.","ATLAS is a research software prototype. Know what the calculations do — and what they do not.")
+    st.subheader("Data status")
+    st.markdown("- Built-in price observations are synthetic, generated locally with a fixed random seed. They are not live NSE/BSE prices.\n- Demo holdings are illustrative. Uploaded datasets are not independently verified.\n- No broker, exchange, market-data vendor or corporate-announcement feed is connected.")
+    st.subheader("Calculation notes")
+    st.markdown("- Portfolio return is marked value divided by average-cost basis, less one. It is not time-weighted or money-weighted return.\n- Moving-average strategy signals are lagged by one observation. Trading costs, taxes, slippage and market impact are excluded.\n- Historical VaR and expected shortfall are calculated from the empirical daily portfolio-return distribution.\n- Risk estimates are sample-dependent and do not guarantee future loss limits.")
+    st.subheader("Security and product status")
+    st.markdown("- No authentication, role-based access, database persistence, encryption-at-rest or account recovery.\n- No order placement, trade execution, custody or personalised investment recommendation.\n- No legal review of terms, privacy policy or regulatory positioning has been completed.")
+    st.warning("Do not upload highly sensitive financial statements or credentials. Do not use this prototype as the sole basis for investment decisions.")
+    st.caption("ATLAS Finance · Development build · Educational and analytical use only.")
