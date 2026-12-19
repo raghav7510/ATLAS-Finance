@@ -159,12 +159,9 @@ pages=["Home","Market Monitor","Portfolio Review","Services","About","Terms"]
 navcols=st.columns([1,1.25,1.35,1,0.8,0.8])
 for col,p in zip(navcols,pages):
     with col:
-        active="active" if st.session_state.atlas_page==p else ""
-        st.markdown(f'<div class="navbtn {active}">',unsafe_allow_html=True)
-        if st.button(p,key="nav_"+p,use_container_width=True):
+        if st.button(p,key="nav_"+p,use_container_width=True,type="primary" if st.session_state.atlas_page==p else "secondary"):
             st.session_state.atlas_page=p
             st.rerun()
-        st.markdown('</div>',unsafe_allow_html=True)
 page=st.session_state.atlas_page
 
 # Common portfolio metrics
