@@ -1,54 +1,32 @@
 # ATLAS Finance
 
-**Autonomous Financial Intelligence & Decision Engineering Platform**
+A dark, data-dense Indian equity intelligence website inspired by the user-provided Vault free Bootstrap template by uiCookies. The visual direction retains the midnight palette, electric-blue accents, monospace market figures, scrolling ticker and terminal-style hero, while replacing crypto-exchange claims with an Indian-equity research product concept.
 
-ATLAS is a Streamlit financial research workstation prototype. It currently includes a command centre, portfolio analytics, moving-average strategy research, historical risk diagnostics, CSV/XLSX data import and methodology disclosures.
+## GitHub Pages
+- Main site: `index.html` at repository root.
+- Static assets: inline CSS and JavaScript in the page.
+- Deployment: GitHub Actions workflow at `.github/workflows/pages.yml`.
+- Expected URL after Pages is enabled: `https://raghav7510.github.io/ATLAS-Finance/`.
 
-## Live deployment
+If Pages is not already enabled, open Settings → Pages and set Build and deployment source to GitHub Actions.
 
-This repository is configured for Streamlit Community Cloud.
+## Current scope
+- Responsive ATLAS Finance landing page.
+- Indian-equity market ticker and searchable/filterable sample market table.
+- Terminal-style portfolio illustration and range-switching chart.
+- Scenario calculator.
+- Methodology, provenance and product limitation disclosures.
+- Reduced-motion support and responsive layouts.
 
-- Repository: https://github.com/raghav7510/ATLAS-Finance
-- Main file: `app.py`
-- Dependencies: `requirements.txt`
+## Data and risk disclosures
+All market values, portfolio balances and changes on the website are illustrative synthetic demo values. They are not live NSE/BSE quotes and should not be used for investment decisions. The page has no broker integration, order execution, authentication, database, user accounts or persistent email capture. ATLAS is not a SEBI-registered investment adviser or broker and does not provide personalised investment advice.
 
-Open https://share.streamlit.io/, sign in with GitHub, select this repository and deploy `app.py`. Once connected, pushes to `main` trigger automatic redeployment.
-
-## Local run
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-streamlit run app.py
-```
-
-## Modules
-
-- Command Centre — portfolio overview, trajectory and allocation.
-- Portfolio Intelligence — positions, cost basis, unrealised P&L and price coverage.
-- Quant Lab — long-only moving-average crossover versus buy-and-hold.
-- Risk Lab — volatility, historical VaR, expected shortfall and drawdown.
-- Data Workbench — CSV/XLSX imports with column mapping, validation and downloads.
-- Methodology & Disclosures — assumptions, limitations, data status and security status.
-
-## Important limitations
-
-- Built-in market prices and holdings are synthetic demo data, not live market information.
-- Portfolio return is cost-basis based; no transaction ledger, deposits, withdrawals, dividends or realised P&L.
-- Backtests exclude fees, taxes, slippage, liquidity, market impact and corporate actions.
-- Risk calculations are historical and sample-dependent; Monte Carlo and predictive analytics are not production calibrated.
-- Uploaded data is session-scoped and is not stored persistently.
-- No authentication, database, encryption-at-rest, broker integration or order execution.
-- This is not investment advice or a regulated financial service.
+## Attribution
+The supplied uiCookies Vault free template was used as a visual and structural starting point. The page content and product positioning have been adapted for ATLAS Finance. Bootstrap's bundled assets were supplied with the reference package under the Bootstrap MIT licence; the current landing page uses a lightweight custom responsive implementation.
 
 ## Roadmap
-
-1. Transaction ledger and cash-flow-aware performance (TWR/MWR).
-2. Persistent database and user workspaces.
-3. Live market-data adapter with provider attribution and freshness.
-4. Sector-aware fundamentals and verified company financials.
-5. Cost-aware backtesting, benchmarks, walk-forward validation and corporate actions.
-6. Authentication, security review, observability and release automation.
-
+1. Connect a licensed, source-attributed Indian market data provider.
+2. Add verified fundamentals, earnings and corporate announcements.
+3. Connect the existing portfolio analytics and quant engine to the website.
+4. Implement secure authentication, database persistence and user workspaces.
+5. Add automated UI tests, accessibility checks and deployment monitoring.
