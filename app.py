@@ -115,30 +115,51 @@ def fetch_market_quotes():
 def demo_holdings():
     return pd.DataFrame([["RELIANCE",12,1280,1420],["HDFCBANK",20,1680,1740],["INFY",25,1550,1610],["ICICIBANK",15,1220,1300],["TCS",8,3900,3820],["ITC",50,430,410],["SBIN",30,790,845]],columns=["Symbol","Quantity","AverageCost","CurrentPrice"])
 
-def import_holdings(raw):
-    x=raw.copy()
-    x.columns=[str(c).lower().replace(" ","").replace("_","") for c in x.columns]
-    aliases={"symbol":["symbol","ticker","stock","instrument","tradingsymbol","security","company"],"quantity":["quantity","qty","shares","units","netquantity"],"avg":["averagecost","avgcost","averageprice","avgprice","buyprice","costprice"],"price":["currentprice","ltp","lastprice","marketprice","price","close"],"value":["marketvalue","currentvalue","holdingvalue","value"],"invested":["investedvalue","costvalue","totalcost","buyvalue"]}
-    m={k:next((c for c in x.columns if c in vals),None) for k,vals in aliases.items()}
-    if not m["symbol"] or not m["quantity"]: raise ValueError("Include Symbol and Quantity/Qty columns.")
+def _column_key(value):
+    import re
+    return re.sub(r"[^a-z0-9]+","",str(value).strip().lower())
+
+def import_holdings(raw, mapping=None):
+    if raw is None or raw.empty: raise ValueError("The selected worksheet is empty.")
+    x=raw.copy(); original=list(x.columns); norm={c:_column_key(c) for c in original}
+    aliases={
+      "symbol":["symbol","ticker","stock","instrument","tradingsymbol","security","company","companyname","stockname","scrip","scripname","securityname","instrumentname","asset","assetname","nsecode","bsecode","isin"],
+      "quantity":["quantity","qty","shares","units","netquantity","netqty","holdingqty","holdingquantity","totalqty","freequantity","sellablequantity","balanceqty","noofshares","numberofshares"],
+      "avg":["averagecost","avgcost","averageprice","avgprice","buyprice","costprice","purchaseprice","averagebuyprice","buyavgprice","avgpurchaseprice"],
+      "price":["currentprice","ltp","lastprice","marketprice","price","close","closingprice","lasttradedprice"],
+      "value":["marketvalue","currentvalue","holdingvalue","value","currentmarketvalue","marketworth"],
+      "invested":["investedvalue","costvalue","totalcost","buyvalue","investmentvalue","purchasevalue","investedamount","totalinvestment"]}
+    chosen={}
+    if mapping:
+        chosen={k:v for k,v in mapping.items() if v in original}
+    for key,choices in aliases.items():
+        if key not in chosen:
+            chosen[key]=next((c for c in original if norm[c] in {_column_key(z) for z in choices}),None)
+    if not chosen.get("symbol") or not chosen.get("quantity"):
+        raise ValueError("Could not identify stock and quantity columns. Detected columns: "+", ".join(map(str,original))+".")
+    def numeric(value):
+        if pd.isna(value): return np.nan
+        text=str(value).strip().replace(",","").replace("₹","").replace("$","").replace("INR","")
+        if text in {"","-","—","NA","N/A","None","nan"}: return np.nan
+        if text.startswith("(") and text.endswith(")"): text="-"+text[1:-1]
+        return pd.to_numeric(text,errors="coerce")
     rows=[]; issues=[]
-    for i,r in x.iterrows():
-        sym=str(r[m["symbol"]]).strip().upper()
-        q=pd.to_numeric(str(r[m["quantity"]]).replace(",",""),errors="coerce")
-        def val(k):
-            return pd.to_numeric(str(r[m[k]]).replace("₹","").replace(",",""),errors="coerce") if m[k] else np.nan
+    for i,(_,r) in enumerate(x.iterrows()):
+        sym=str(r[chosen["symbol"]]).strip().upper(); q=numeric(r[chosen["quantity"]])
+        def val(k): return numeric(r[chosen[k]]) if chosen.get(k) else np.nan
         avg,price,value,invested=val("avg"),val("price"),val("value"),val("invested")
-        if not sym or sym=="NAN" or pd.isna(q) or q<=0:
-            issues.append(f"Row {i+2}: invalid symbol or positive quantity; excluded."); continue
-        mv=q*price if pd.notna(price) and price>0 else value if pd.notna(value) and value>0 else q*avg if pd.notna(avg) and avg>0 else np.nan
-        if pd.isna(mv) or mv<=0:
+        if not sym or sym in {"NAN","NONE","TOTAL","GRAND TOTAL","CASH"} or pd.isna(q) or q<=0:
+            issues.append(f"Row {i+2}: invalid/non-position row excluded."); continue
+        if pd.notna(price) and price>0: mv=q*price
+        elif pd.notna(value) and value>0: mv=value
+        elif pd.notna(avg) and avg>0: mv=q*avg
+        else:
             issues.append(f"Row {i+2} ({sym}): no usable price, market value or average cost; excluded."); continue
         cost=q*avg if pd.notna(avg) and avg>0 else invested
-        if pd.isna(price): issues.append(f"Row {i+2} ({sym}): current price missing; market value derived from supplied value/cost.")
         rows.append({"Symbol":sym,"Quantity":float(q),"Market value":float(mv),"Cost value":float(cost) if pd.notna(cost) else np.nan})
-    if not rows: raise ValueError("No valid holdings found. Include positive quantity and current price, market value or average cost.")
+    if not rows: raise ValueError("No valid holding rows. Include a stock identifier, positive quantity and current price, market value or average cost.")
     df=pd.DataFrame(rows); out=[]
-    for sym,g in df.groupby("Symbol"):
+    for sym,g in df.groupby("Symbol",sort=False):
         qty=g.Quantity.sum(); mv=g["Market value"].sum(); cv=g["Cost value"].sum(min_count=1)
         out.append({"Symbol":sym,"Quantity":qty,"Average cost":cv/qty if pd.notna(cv) else np.nan,"Current price":mv/qty,"Market value":mv,"Cost value":cv})
     return pd.DataFrame(out),issues
@@ -149,8 +170,10 @@ def analyse(h):
     return x.sort_values("Market value",ascending=False),total
 
 if "atlas_holdings" not in st.session_state:
-    st.session_state.atlas_holdings,st.session_state.atlas_issues=import_holdings(demo_holdings())
-    st.session_state.atlas_source="Illustrative sample portfolio"
+    st.session_state.atlas_holdings=pd.DataFrame(columns=["Symbol","Quantity","Average cost","Current price","Market value","Cost value"])
+    st.session_state.atlas_issues=[]
+    st.session_state.atlas_source=""
+    st.session_state.atlas_analysed=False
 if "atlas_page" not in st.session_state: st.session_state.atlas_page="Home"
 
 # Header and real navigation
@@ -258,58 +281,104 @@ elif page=="Market Monitor":
         st.warning("No quotes were returned. Try again later; do not substitute sample prices for live market data.")
 
 elif page=="Portfolio Review":
-    hero("PORTFOLIO REVIEW / PRIVATE WORKSPACE","Know what you <em>own.</em>","Import your holdings to calculate market value, invested capital, unrealised performance and portfolio concentration. Your uploaded file is processed in this Streamlit session.")
-    panel_open("IMPORT / VALIDATE","Upload a broker export or holdings file")
-    st.markdown("Accepted formats: CSV and Excel. Recognised columns include Symbol, Quantity, Average Cost, Current Price, Market Value and Invested Value.")
-    upload=st.file_uploader("Choose holdings file",type=["csv","xlsx","xls"],key="portfolio_upload")
-    a,b=st.columns(2)
-    with a:
-        if st.button("Load illustrative sample",use_container_width=True):
-            st.session_state.atlas_holdings,st.session_state.atlas_issues=import_holdings(demo_holdings()); st.session_state.atlas_source="Illustrative sample portfolio"; st.rerun()
-    with b:
-        st.download_button("Download CSV template","Symbol,Quantity,AverageCost,CurrentPrice\nRELIANCE,12,1280,1420\nHDFCBANK,20,1680,1740\nINFY,25,1550,1610\n","atlas-holdings-template.csv","text/csv",use_container_width=True)
-    panel_close()
+    hero("PORTFOLIO REVIEW / PRIVATE WORKSPACE","Your holdings. <em>Fully examined.</em>","Upload your broker holdings statement and run one analysis. ATLAS validates the file, calculates exposures and identifies the portfolio questions that deserve attention. No fabricated account values.")
+    panel_open("PORTFOLIO INPUT","Analyse your holdings")
+    st.markdown("Upload a CSV or Excel holdings statement. ATLAS recognises common broker column names and processes the file in this session.")
+    upload=st.file_uploader("Upload holdings statement",type=["csv","xlsx","xls"],key="portfolio_upload")
+    raw=None; sheet_name=None
     if upload is not None:
         try:
-            raw=pd.read_csv(upload) if upload.name.lower().endswith(".csv") else pd.read_excel(upload)
-            new,issues=import_holdings(raw)
-            st.session_state.atlas_holdings=new; st.session_state.atlas_issues=issues; st.session_state.atlas_source=upload.name
-            st.success(f"Imported {len(new)} unique positions from {upload.name}.")
-        except Exception as e:
-            st.error(f"Import failed: {e}")
-    h,total=analyse(st.session_state.atlas_holdings.copy()); cost=h["Cost value"].sum(min_count=1); pnl=h["P&L"].sum(min_count=1)
-    ret=(total/cost-1)*100 if pd.notna(cost) and cost>0 else np.nan
-    a,b,c,d=st.columns(4)
-    with a: metric("MARKET VALUE",money(total),f"{len(h)} unique positions")
-    with b: metric("INVESTED VALUE",money(cost) if pd.notna(cost) else "Incomplete","Imported cost basis")
-    with c: metric("UNREALISED P&L",money(pnl) if pd.notna(pnl) else "N/A",f"{ret:+.2f}% on cost" if pd.notna(ret) else "Cost basis incomplete")
-    with d: metric("LARGEST POSITION",f'{h["Weight %"].max():.1f}%',str(h.iloc[0].Symbol))
-    left,right=st.columns([.85,1.15])
-    with left:
-        panel_open("ALLOCATION","Where your capital sits")
-        fig=px.pie(h,names="Symbol",values="Market value",hole=.65,color_discrete_sequence=px.colors.qualitative.Bold)
-        fig.update_layout(template="plotly_dark",paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",margin=dict(l=0,r=0,t=10,b=0),height=340)
-        st.plotly_chart(fig,use_container_width=True); panel_close()
-    with right:
-        panel_open("POSITION LEDGER","Holdings breakdown")
-        st.dataframe(h.style.format({"Quantity":"{:,.2f}","Average cost":"₹{:,.2f}","Current price":"₹{:,.2f}","Market value":"₹{:,.2f}","Cost value":"₹{:,.2f}","P&L":"₹{:,.2f}","Return %":"{:+.2f}%","Weight %":"{:.2f}%"}),use_container_width=True,hide_index=True); panel_close()
-    if st.session_state.atlas_issues:
-        with st.expander("Import validation warnings",expanded=True):
-            for issue in st.session_state.atlas_issues: st.warning(issue)
-    st.download_button("Export analysed holdings",h.to_csv(index=False).encode("utf-8"),"atlas-portfolio-review.csv","text/csv")
-    st.markdown("")
-    heading("Portfolio construction review","Simple diagnostic flags based on your imported positions. Not a formal risk model.")
-    weights=h["Weight %"].to_numpy(); top=float(weights.max()); top3=float(np.sort(weights)[-3:].sum()); n=len(h)
-    flags=[]
-    if top>25: flags.append(("HIGH",f'{h.iloc[0].Symbol} is {top:.1f}% of portfolio value. Review single-stock concentration.'))
-    if top3>60: flags.append(("HIGH",f"Your three largest positions account for {top3:.1f}% of portfolio value. Check sector and factor overlap."))
-    if n<5: flags.append(("MEDIUM",f"Only {n} unique positions are present. Diversification may be limited."))
-    if h["Cost value"].isna().any(): flags.append(("HIGH","Some cost-basis data is missing; portfolio-level P&L is incomplete."))
-    if not flags: flags.append(("REVIEW","No major concentration threshold was breached by this simple screen. That does not establish that the portfolio is low-risk."))
-    for level,msg in flags:
-        (st.error if level=="HIGH" else st.warning)(f"{level} · {msg}")
-    st.caption(f"Source: {st.session_state.atlas_source}. Current prices are taken from your file; ATLAS does not automatically refresh each holding in this build.")
-
+            if upload.name.lower().endswith(".csv"): raw=pd.read_csv(upload)
+            else:
+                book=pd.ExcelFile(upload); sheets={}
+                for sheet in book.sheet_names:
+                    candidate=pd.read_excel(book,sheet_name=sheet)
+                    if not candidate.empty: sheets[sheet]=candidate
+                if not sheets: raise ValueError("No non-empty worksheets found.")
+                sheet_name=st.selectbox("Worksheet",list(sheets),key="atlas_sheet"); raw=sheets[sheet_name]
+            st.caption("Columns detected: "+", ".join(map(str,raw.columns)))
+            if st.button("Analyse my holdings",type="primary",use_container_width=True):
+                try:
+                    new,issues=import_holdings(raw)
+                    st.session_state.atlas_holdings=new; st.session_state.atlas_issues=issues
+                    st.session_state.atlas_source=upload.name+(f" / {sheet_name}" if sheet_name else "")
+                    st.session_state.atlas_analysed=True; st.session_state.atlas_import_error=""
+                    st.rerun()
+                except Exception as exc:
+                    st.session_state.atlas_import_error=str(exc)
+                    st.session_state.atlas_raw_columns=list(raw.columns)
+        except Exception as exc: st.error(f"Could not read file: {exc}")
+    else: st.caption("No portfolio loaded. Upload your own holdings statement to begin.")
+    if st.session_state.get("atlas_import_error") and raw is not None:
+        st.warning(st.session_state.atlas_import_error)
+        cols=st.session_state.get("atlas_raw_columns",[])
+        if cols:
+            st.markdown("**Map the columns in your broker file**")
+            def guess(names):
+                return next((c for c in cols if _column_key(c) in {_column_key(n) for n in names}),cols[0])
+            a,b,c=st.columns(3)
+            with a: sym=st.selectbox("Stock / symbol",cols,index=cols.index(guess(["symbol","ticker","tradingsymbol","instrument","stockname"])))
+            with b: qty=st.selectbox("Quantity",cols,index=cols.index(guess(["quantity","qty","netqty","netquantity"])))
+            with c:
+                opts=["Not supplied"]+cols; g=guess(["ltp","currentprice","lastprice","marketprice","price"])
+                price=st.selectbox("Current price (optional)",opts,index=opts.index(g) if g in opts else 0)
+            a,b,c=st.columns(3)
+            with a:
+                opts=["Not supplied"]+cols; g=guess(["averagecost","avgcost","averageprice","avgprice","buyprice"])
+                avg=st.selectbox("Average cost (optional)",opts,index=opts.index(g) if g in opts else 0)
+            with b:
+                opts=["Not supplied"]+cols; g=guess(["marketvalue","currentvalue","holdingvalue"])
+                value=st.selectbox("Market value (optional)",opts,index=opts.index(g) if g in opts else 0)
+            with c:
+                opts=["Not supplied"]+cols; g=guess(["investedvalue","costvalue","totalcost"])
+                invested=st.selectbox("Invested value (optional)",opts,index=opts.index(g) if g in opts else 0)
+            if st.button("Analyse with this mapping",type="primary",use_container_width=True):
+                try:
+                    mapping={"symbol":sym,"quantity":qty}
+                    for k,v in [("price",price),("avg",avg),("value",value),("invested",invested)]:
+                        if v!="Not supplied": mapping[k]=v
+                    new,issues=import_holdings(raw,mapping)
+                    st.session_state.atlas_holdings=new; st.session_state.atlas_issues=issues
+                    st.session_state.atlas_source=upload.name; st.session_state.atlas_analysed=True
+                    st.session_state.atlas_import_error=""; st.rerun()
+                except Exception as exc: st.error(f"Import failed: {exc}")
+    panel_close()
+    if not st.session_state.get("atlas_analysed",False):
+        st.markdown('<div class="panel"><div class="eyebrow">AWAITING YOUR DATA</div><h3>No portfolio has been analysed</h3><p>Your metrics will appear only after you upload and analyse your own holdings. ATLAS will not show a made-up sample portfolio as if it were yours.</p></div>',unsafe_allow_html=True)
+    else:
+        h,total=analyse(st.session_state.atlas_holdings.copy())
+        cost=h["Cost value"].sum(min_count=1); pnl=h["P&L"].sum(min_count=1)
+        ret=(total/cost-1)*100 if pd.notna(cost) and cost>0 else np.nan
+        st.caption(f"ANALYSIS SOURCE · {st.session_state.atlas_source} · {len(h)} unique positions")
+        a,b,c,d=st.columns(4)
+        with a: metric("MARKET VALUE",money(total),f"{len(h)} unique positions")
+        with b: metric("INVESTED VALUE",money(cost) if pd.notna(cost) else "Incomplete","Imported cost basis")
+        with c: metric("UNREALISED P&L",money(pnl) if pd.notna(pnl) else "N/A",f"{ret:+.2f}% on cost" if pd.notna(ret) else "Cost basis incomplete")
+        with d: metric("LARGEST POSITION",f'{h["Weight %"].max():.1f}%',str(h.iloc[0].Symbol))
+        left,right=st.columns([.85,1.15])
+        with left:
+            panel_open("ALLOCATION","Where your capital sits")
+            fig=px.pie(h,names="Symbol",values="Market value",hole=.66,color_discrete_sequence=px.colors.qualitative.Bold)
+            fig.update_layout(template="plotly_dark",paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",margin=dict(l=0,r=0,t=10,b=0),height=340)
+            st.plotly_chart(fig,use_container_width=True); panel_close()
+        with right:
+            panel_open("POSITION LEDGER","Holdings breakdown")
+            st.dataframe(h.style.format({"Quantity":"{:,.2f}","Average cost":"₹{:,.2f}","Current price":"₹{:,.2f}","Market value":"₹{:,.2f}","Cost value":"₹{:,.2f}","P&L":"₹{:,.2f}","Return %":"{:+.2f}%","Weight %":"{:.2f}%"}),use_container_width=True,hide_index=True); panel_close()
+        if st.session_state.atlas_issues:
+            with st.expander("Data validation notes",expanded=True):
+                for issue in st.session_state.atlas_issues: st.warning(issue)
+        st.download_button("Export portfolio analysis",h.to_csv(index=False).encode("utf-8"),"atlas-portfolio-analysis.csv","text/csv")
+        heading("Portfolio diagnostics","Initial construction checks. Further risk and rebalancing analysis will use your selected risk profile.")
+        weights=h["Weight %"].to_numpy(); top=float(weights.max()); top3=float(np.sort(weights)[-3:].sum()); n=len(h)
+        flags=[]
+        if top>25: flags.append(("HIGH",f'{h.iloc[0].Symbol} is {top:.1f}% of portfolio value. Review single-stock concentration.'))
+        if top3>60: flags.append(("HIGH",f"Your three largest positions account for {top3:.1f}% of portfolio value. Check sector and factor overlap."))
+        if n<5: flags.append(("MEDIUM",f"Only {n} unique positions are present. Diversification may be limited."))
+        if h["Cost value"].isna().any(): flags.append(("HIGH","Some cost-basis data is missing; portfolio P&L is incomplete."))
+        if not flags: flags.append(("REVIEW","No major concentration threshold was breached by this simple screen. This does not establish that the portfolio is low-risk."))
+        for level,msg in flags: (st.error if level=="HIGH" else st.warning)(f"{level} · {msg}")
+        st.caption("Prices are taken from your uploaded statement. Automatic individual-holding repricing is not enabled in this build.")
+    
 elif page=="Services":
     hero("WHAT ATLAS OFFERS / RESEARCH SERVICES","A connected research <em>workflow.</em>","ATLAS is designed to help investors and analysts move from market observation to portfolio measurement and structured research. These are the current capabilities and the roadmap—not claims that unfinished tools are already operational.")
     services=[
