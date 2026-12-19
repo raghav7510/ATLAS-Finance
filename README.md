@@ -1,9 +1,28 @@
-# ATLAS Finance — Web development build
+# ATLAS Finance
 
-Three workspaces: Overview (TradingView market widgets), Portfolio (CSV/XLSX import and portfolio analytics), Intelligence (explainable portfolio-construction checks).
+ATLAS Finance is a Streamlit-hosted Indian equity research and portfolio intelligence workspace.
 
-Run locally: open index.html, or run `python -m http.server 8000` and visit http://localhost:8000.
+## Deployment
+The live application is deployed through **Streamlit Community Cloud** from the repository root using `app.py`. GitHub Pages is not used. Pushes to the configured branch should trigger Streamlit Cloud to rebuild the app.
 
-Import: CSV or XLSX first worksheet. Recognised columns: Symbol/Ticker/Stock/Instrument, Quantity/Qty/Shares/Units, AverageCost/AvgPrice/BuyPrice, CurrentPrice/LTP/Price or MarketValue/CurrentValue. P&L requires cost basis. Sample CSV: data/atlas-portfolio-template.csv.
+## Workspaces
+1. **Overview** — Indian market ticker, NIFTY 50 chart, index/large-cap/global market overview and portfolio snapshot.
+2. **Portfolio** — import CSV/XLSX holdings, validate rows, consolidate duplicate symbols, inspect allocation, market value, cost basis and unrealised P&L.
+3. **Intelligence** — concentration checks, portfolio construction flags, transparent heuristic score and prioritised review checklist.
 
-Market data is embedded from TradingView; delays and availability depend on provider and exchange entitlements. Holdings are processed locally in the browser and are not saved to a server. No broker sync, order execution, automatic price refresh, fundamental research feed or personalised advice. The portfolio score is a simple heuristic, not a risk model or probability of profit. Not a SEBI-registered investment adviser or research analyst.
+## Market data
+Market widgets are embedded from TradingView and require internet access. Data timing and symbol availability depend on TradingView and exchange entitlements. ATLAS does not claim every quote is real-time.
+
+## Portfolio import
+Recognised column aliases include:
+- Symbol: Symbol, Ticker, Stock, Instrument, TradingSymbol
+- Quantity: Quantity, Qty, Shares, Units
+- Average cost: AverageCost, AvgCost, AveragePrice, AvgPrice, BuyPrice
+- Current price: CurrentPrice, LTP, LastPrice, MarketPrice, Price
+- Market value: MarketValue, CurrentValue, HoldingValue
+- Invested value: InvestedValue, CostValue, TotalCost
+
+Uploads are processed within the Streamlit session. The current build does not persist holdings after the session ends, connect to a broker, or automatically refresh individual holding prices.
+
+## Important limitations
+The portfolio intelligence score is an explainable heuristic based on concentration, holding count and cost-basis completeness. It is not a formal risk model, forecast, or personalised investment recommendation. Fundamental valuation, company news matching, earnings analysis, sector classification, transaction-ledger accounting and broker integrations remain future development items. ATLAS is not a SEBI-registered investment adviser or research analyst.
