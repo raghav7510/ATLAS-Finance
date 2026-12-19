@@ -2,29 +2,19 @@
 
 **Autonomous Financial Intelligence & Decision Engineering Platform**
 
-ATLAS is a Streamlit-based financial research workstation prototype combining portfolio analytics, equity peer comparisons, quantitative strategy experiments, risk modelling, CSV data import and workspace-grounded research briefs.
+ATLAS is a Streamlit financial research workstation prototype. It currently includes a command centre, portfolio analytics, moving-average strategy research, historical risk diagnostics, CSV/XLSX data import and methodology disclosures.
 
-## Deploy on Streamlit Community Cloud
+## Live deployment
 
-1. Sign in at https://share.streamlit.io/ using GitHub.
-2. Select repository: raghav7510/ATLAS-Finance.
-3. Branch: main.
-4. Main file path: app.py.
-5. Deploy.
+This repository is configured for Streamlit Community Cloud.
 
-Subsequent commits to main are automatically detected by Streamlit Community Cloud and trigger an app update.
+- Repository: https://github.com/raghav7510/ATLAS-Finance
+- Main file: `app.py`
+- Dependencies: `requirements.txt`
 
-## Current modules
+Open https://share.streamlit.io/, sign in with GitHub, select this repository and deploy `app.py`. Once connected, pushes to `main` trigger automatic redeployment.
 
-- **Command Centre:** portfolio overview, equity trajectory and allocation.
-- **Portfolio Intelligence:** holdings, cost basis, unrealised P&L, position values, volatility, drawdown, historical VaR and expected shortfall.
-- **Equity Research:** illustrative peer comparison using growth, profitability, valuation and leverage metrics.
-- **Quant Lab:** long-only moving-average crossover backtest against buy-and-hold.
-- **Risk Lab:** historical risk and simplified Monte Carlo scenarios.
-- **Data Workbench:** import and validate price history and holdings CSV files.
-- **Research Assistant:** context-grounded research brief from the loaded workspace.
-
-## Local development
+## Local run
 
 ```powershell
 py -3.11 -m venv .venv
@@ -34,53 +24,31 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-## CSV schemas
+## Modules
 
-Price history requires columns: date, symbol, close.
+- Command Centre — portfolio overview, trajectory and allocation.
+- Portfolio Intelligence — positions, cost basis, unrealised P&L and price coverage.
+- Quant Lab — long-only moving-average crossover versus buy-and-hold.
+- Risk Lab — volatility, historical VaR, expected shortfall and drawdown.
+- Data Workbench — CSV/XLSX imports with column mapping, validation and downloads.
+- Methodology & Disclosures — assumptions, limitations, data status and security status.
 
-```csv
-date,symbol,close
-2025-01-01,INFY,1850.50
-2025-01-02,INFY,1862.00
-```
+## Important limitations
 
-Holdings requires columns: symbol, quantity, avg_cost.
-
-```csv
-symbol,quantity,avg_cost
-INFY,10,1450
-TCS,5,3200
-```
-
-## Data and model limitations
-
-- The built-in daily price series is synthetic and reproducible. It is not live market data.
-- The company fundamentals in Equity Research are illustrative placeholders, not current reported financials.
-- Historical VaR and expected shortfall depend on the available sample and are backward-looking.
-- Monte Carlo uses a simplified normal-return assumption; it does not model fat tails, liquidity shocks or changing correlations.
-- The moving-average backtest excludes brokerage, taxes, slippage and market impact. These omissions can materially overstate results.
-- CSV uploads are session-scoped. They are not persisted in a database and can be lost when the app session restarts.
-- No broker integration, order execution, paid market-data API or persistent cloud database is connected.
-- The Research Assistant creates a deterministic evidence-based brief; it does not call an LLM or paid AI service.
+- Built-in market prices and holdings are synthetic demo data, not live market information.
+- Portfolio return is cost-basis based; no transaction ledger, deposits, withdrawals, dividends or realised P&L.
+- Backtests exclude fees, taxes, slippage, liquidity, market impact and corporate actions.
+- Risk calculations are historical and sample-dependent; Monte Carlo and predictive analytics are not production calibrated.
+- Uploaded data is session-scoped and is not stored persistently.
+- No authentication, database, encryption-at-rest, broker integration or order execution.
+- This is not investment advice or a regulated financial service.
 
 ## Roadmap
 
-1. Real market-data adapters with provider attribution and freshness metadata.
-2. Persistent PostgreSQL storage and user workspaces.
-3. Corporate actions, dividends, cash flows and transaction-aware portfolio accounting.
-4. Factor attribution, portfolio optimisation and walk-forward backtesting.
-5. Verified financial statement ingestion and sector-aware peer analysis.
-6. Optional local LLM integration with evidence citations and controlled tools.
-7. Authentication, observability, automated tests and production hardening.
+1. Transaction ledger and cash-flow-aware performance (TWR/MWR).
+2. Persistent database and user workspaces.
+3. Live market-data adapter with provider attribution and freshness.
+4. Sector-aware fundamentals and verified company financials.
+5. Cost-aware backtesting, benchmarks, walk-forward validation and corporate actions.
+6. Authentication, security review, observability and release automation.
 
-## Tests
-
-Run locally with:
-
-```powershell
-pytest -q
-```
-
-## Disclaimer
-
-ATLAS is an educational and financial research software prototype. It is not investment advice, a broker, exchange, portfolio manager or regulated financial service. Verify all source data, assumptions, costs and risks independently before making financial decisions.
