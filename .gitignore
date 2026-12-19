@@ -1,6 +1,12 @@
 __pycache__/
 *.py[cod]
-.pytest_cache/
 .venv/
+venv/
 .env
 .streamlit/secrets.toml
+.pytest_cache/
+.DS_Store
+*.db
+*.sqlite
+uploads/
+exports/
