@@ -87,28 +87,29 @@ def fetch_market_quotes():
     import yfinance as yf
     mapping=INDEX_SYMBOLS+[(s,t) for s,t in NIFTY50]
     symbols=[t for _,t in mapping]
-    raw=yf.download(symbols,period="5d",interval="5m",group_by="ticker",auto_adjust=False,progress=False,threads=True,timeout=15)
+    intraday=yf.download(symbols,period="5d",interval="5m",group_by="ticker",auto_adjust=False,progress=False,threads=True,timeout=20)
+    daily=yf.download(symbols,period="5d",interval="1d",group_by="ticker",auto_adjust=False,progress=False,threads=True,timeout=20)
+    def series(frame,ticker):
+        if frame is None or frame.empty: return pd.Series(dtype=float)
+        try:
+            if isinstance(frame.columns,pd.MultiIndex):
+                if (ticker,"Close") in frame.columns: return frame[(ticker,"Close")].dropna()
+                if ("Close",ticker) in frame.columns: return frame[("Close",ticker)].dropna()
+                return pd.Series(dtype=float)
+            return frame["Close"].dropna()
+        except Exception: return pd.Series(dtype=float)
     records=[]
     for name,ticker in mapping:
-        try:
-            if isinstance(raw.columns,pd.MultiIndex):
-                close=raw[(ticker,"Close")].dropna()
-            else:
-                close=raw["Close"].dropna()
-            if len(close)<2: raise ValueError("Intraday observations unavailable")
-            last=float(close.iloc[-1]); prev=float(close.iloc[-2])
-            # Previous completed session close is a more useful daily-change reference.
-            daily=yf.Ticker(ticker).history(period="5d",interval="1d",auto_adjust=False,timeout=10)["Close"].dropna()
-            base=float(daily.iloc[-2]) if len(daily)>=2 else prev
-            records.append({"Instrument":name,"Price":last,"Change":last-base,"Change %":(last/base-1)*100 if base else np.nan,"As of":close.index[-1],"Feed":"Yahoo Finance · intraday"})
-        except Exception:
-            try:
-                daily=yf.Ticker(ticker).history(period="5d",interval="1d",auto_adjust=False,timeout=10)["Close"].dropna()
-                if len(daily)>=1:
-                    last=float(daily.iloc[-1]); base=float(daily.iloc[-2]) if len(daily)>=2 else last
-                    records.append({"Instrument":name,"Price":last,"Change":last-base,"Change %":(last/base-1)*100 if base else 0,"As of":daily.index[-1],"Feed":"Yahoo Finance · daily fallback"})
-            except Exception:
-                records.append({"Instrument":name,"Price":np.nan,"Change":np.nan,"Change %":np.nan,"As of":pd.NaT,"Feed":"Unavailable"})
+        fast=series(intraday,ticker); slow=series(daily,ticker)
+        if len(fast)>=2:
+            last=float(fast.iloc[-1]); stamp=fast.index[-1]
+        elif len(slow)>=1:
+            last=float(slow.iloc[-1]); stamp=slow.index[-1]
+        else:
+            records.append({"Instrument":name,"Price":np.nan,"Change":np.nan,"Change %":np.nan,"As of":pd.NaT,"Feed":"Unavailable"})
+            continue
+        base=float(slow.iloc[-2]) if len(slow)>=2 else (float(fast.iloc[-2]) if len(fast)>=2 else last)
+        records.append({"Instrument":name,"Price":last,"Change":last-base,"Change %":(last/base-1)*100 if base else np.nan,"As of":stamp,"Feed":"Yahoo Finance · intraday" if len(fast)>=2 else "Yahoo Finance · daily fallback"})
     return pd.DataFrame(records)
 
 def demo_holdings():
