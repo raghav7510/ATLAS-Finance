@@ -1,188 +1,378 @@
 from __future__ import annotations
+from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-import streamlit.components.v1 as components
 
-st.set_page_config(page_title="ATLAS Finance",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
+st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
+
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Sora:wght@500;600;700;800&display=swap');
-.stApp{background:radial-gradient(ellipse at 75% 0%,#233d7a33,transparent 35%),#080f1d;color:#eef3ff;font-family:Manrope,sans-serif}
-.block-container{max-width:1500px;padding:1rem clamp(1rem,4vw,4rem) 3rem}
-header[data-testid="stHeader"]{background:transparent}#MainMenu,footer{visibility:hidden}
-.brandbar{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #293954;padding:8px 0 18px;margin-bottom:25px}
-.brand{font:800 20px Sora;letter-spacing:-.05em}.brand b{display:inline-grid;place-items:center;border:1px solid #829cff;color:#91a9ff;border-radius:10px;width:34px;height:34px;margin-right:9px}.brand small{font:10px 'DM Mono';letter-spacing:.12em;color:#8494b2;margin-left:6px}
-.status,.eyebrow,.kicker,.metric .label{font:10px 'DM Mono';letter-spacing:.13em;color:#8fa8ff}.status i{display:inline-block;background:#23c998;width:7px;height:7px;border-radius:50%;margin-right:8px}
-.hero{padding:30px;border:1px solid #2b4162;border-radius:17px;background:linear-gradient(115deg,#172b49,#0d1829);margin:8px 0 22px}.hero h1{font:800 clamp(32px,4.5vw,58px)/1.12 Sora;letter-spacing:-.06em;margin:14px 0;color:#f4f7ff}.hero h1 em{font-style:normal;color:#91a9ff}.hero p{color:#a5b4cc;max-width:850px;line-height:1.8;margin:0}
-.panel,.metric{background:linear-gradient(145deg,#142239,#0d1829);border:1px solid #293954;border-radius:14px;padding:18px 20px;margin-bottom:15px}.panel h3{font:700 16px Sora;margin:6px 0 13px}.metric{min-height:105px}.metric .label{color:#91a0bc}.metric .value{font:700 clamp(18px,2vw,25px) Sora;margin:10px 0 4px;color:#f5f8ff}.metric .sub{font-size:10px;color:#8b9bb8}
-.stButton button,.stDownloadButton button{border-radius:9px;border:1px solid #34496b;font-weight:700;background:#172842;color:#eff4ff}.stButton button[kind="primary"]{background:#426dff;border-color:#426dff}
-.stTabs [data-baseweb="tab-list"]{gap:8px;background:#0d1829;border:1px solid #263650;border-radius:10px;padding:5px}
+:root{--bg:#080e19;--panel:#101c2d;--panel2:#14243a;--line:#273953;--muted:#92a2bb;--blue:#91a9ff;--green:#40d6ad;--red:#ff7888}
+html,body,[class*="css"]{font-family:Manrope,sans-serif}
+.stApp{background:radial-gradient(ellipse at 78% 0%,#233c702b,transparent 34%),var(--bg);color:#eef3fb}
+.block-container{max-width:1500px;padding:1rem clamp(1rem,4vw,4rem) 2.5rem}
+header[data-testid="stHeader"]{background:transparent;height:2.4rem}
+#MainMenu,footer{visibility:hidden}
+.brandbar{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:7px 0 17px;margin-bottom:17px}
+.brand{font:800 21px Sora;letter-spacing:-.06em;color:#f6f8ff}.brand-mark{display:inline-grid;place-items:center;width:35px;height:35px;border:1px solid #829bff;border-radius:10px;color:#a8b9ff;margin-right:10px}
+.brand small{font:10px 'DM Mono';letter-spacing:.15em;color:#91a0bb;margin-left:7px}
+.meta{font:10px 'DM Mono';letter-spacing:.14em;color:#9aadd1}.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:8px;box-shadow:0 0 10px #40d6ad66}
+div[data-testid="stHorizontalBlock"]{gap:10px}
+.navbtn .stButton button{height:43px;width:100%;border-radius:8px;border:1px solid transparent;background:transparent;color:#9eacc4;font:600 12px Manrope;white-space:nowrap}
+.navbtn.active .stButton button{background:#172945;border-color:#354e78;color:#f4f7ff}
+.navbtn .stButton button:hover{border-color:#6e87c4;color:white}
+.cta .stButton button{background:#5979e8;border:1px solid #5979e8;color:white;font-weight:800}
+.hero{padding:clamp(25px,4vw,48px);border:1px solid #2b4162;border-radius:17px;background:linear-gradient(112deg,#172b48,#0d192a 78%);margin:10px 0 25px}
+.eyebrow{font:10px 'DM Mono';letter-spacing:.16em;color:#93aaff;text-transform:uppercase}
+.hero h1{font:800 clamp(34px,5vw,61px)/1.08 Sora;letter-spacing:-.065em;margin:16px 0;color:#f4f7ff}
+.hero h1 em,.section-title em{font-style:normal;color:#9aafff}
+.hero p{color:#aab8cf;max-width:760px;line-height:1.85;font-size:14px;margin-bottom:20px}
+.section-title{font:700 clamp(24px,3vw,35px) Sora;letter-spacing:-.045em;margin:6px 0 10px;color:#f2f5fc}
+.section-copy{color:#9aaac2;line-height:1.8;font-size:13px;max-width:850px}
+.panel{background:linear-gradient(145deg,#142239,#0d1828);border:1px solid var(--line);border-radius:13px;padding:19px 20px;margin-bottom:14px}
+.panel h3{font:700 16px Sora;margin:7px 0 12px;color:#f1f5fc}
+.metric{background:linear-gradient(145deg,#14243a,#0e1a2a);border:1px solid var(--line);border-radius:11px;padding:15px;min-height:104px}
+.metric .label{font:10px 'DM Mono';letter-spacing:.1em;color:#95a5bf}
+.metric .value{font:700 clamp(18px,2vw,25px) Sora;margin:9px 0 4px;color:#f5f7fc}
+.metric .sub{font-size:10px;color:#899bb8}
+div[data-testid="stMetric"]{background:#101e30;border:1px solid var(--line);padding:13px 15px;border-radius:10px}
 div[data-testid="stFileUploader"]{background:#101d30;border:1px dashed #526a94;border-radius:12px;padding:12px}
-div[data-testid="stDataFrame"]{border:1px solid #263650;border-radius:10px}
-.footer{border-top:1px solid #25344c;padding:20px 0 0;margin-top:30px;display:flex;justify-content:space-between;color:#7586a4;font:10px 'DM Mono'}
+div[data-testid="stDataFrame"]{border:1px solid var(--line);border-radius:9px}
+.stButton button,.stDownloadButton button{border-radius:8px;border:1px solid #34496b;background:#172842;color:#eff4ff;font-weight:700}
+.stButton button[kind="primary"]{background:#5979e8;border-color:#5979e8}
+div[data-testid="stAlert"]{border-radius:9px}
+hr{border-color:#263650}
+.footer{border-top:1px solid var(--line);margin-top:38px;padding:24px 0 4px;color:#8191aa;font:10px 'DM Mono'}
+.footerline{display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}
+.smallnote{font-size:10px;color:#8191aa;line-height:1.7}
+.tag{display:inline-block;border:1px solid #34486b;border-radius:20px;padding:5px 9px;color:#b0c0df;font:9px 'DM Mono';margin:3px 5px 3px 0}
 </style>
 """,unsafe_allow_html=True)
 
-def hero(k,t,d):
-    st.markdown(f'<div class="hero"><div class="kicker">{k}</div><h1>{t}</h1><p>{d}</p></div>',unsafe_allow_html=True)
-def metric(k,v,s=""):
-    st.markdown(f'<div class="metric"><div class="label">{k}</div><div class="value">{v}</div><div class="sub">{s}</div></div>',unsafe_allow_html=True)
-def cash(v): return "₹"+format(float(v),",.2f")
+def money(v):
+    return "₹"+format(float(v),",.2f")
+def metric(label,value,sub=""):
+    st.markdown(f'<div class="metric"><div class="label">{label}</div><div class="value">{value}</div><div class="sub">{sub}</div></div>',unsafe_allow_html=True)
+def hero(k,title,desc):
+    st.markdown(f'<div class="hero"><div class="eyebrow">{k}</div><h1>{title}</h1><p>{desc}</p></div>',unsafe_allow_html=True)
+def heading(title,desc=None):
+    st.markdown(f'<div class="section-title">{title}</div>',unsafe_allow_html=True)
+    if desc: st.markdown(f'<div class="section-copy">{desc}</div>',unsafe_allow_html=True)
+def panel_open(k,t):
+    st.markdown(f'<div class="panel"><div class="eyebrow">{k}</div><h3>{t}</h3>',unsafe_allow_html=True)
+def panel_close(): st.markdown('</div>',unsafe_allow_html=True)
 
-def tv(kind,height=420):
-    if kind=="chart":
-        src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js"
-        cfg='{"symbol":"NSE:NIFTY","interval":"D","timezone":"Asia/Kolkata","theme":"dark","style":"1","locale":"en","allow_symbol_change":true,"support_host":"https://www.tradingview.com"}'
-    elif kind=="ticker":
-        src="https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js"
-        cfg='{"symbols":[{"proName":"NSE:NIFTY","title":"NIFTY 50"},{"proName":"BSE:SENSEX","title":"SENSEX"},{"proName":"NSE:BANKNIFTY","title":"BANK NIFTY"},{"proName":"NSE:RELIANCE","title":"RELIANCE"},{"proName":"NSE:HDFCBANK","title":"HDFC BANK"},{"proName":"NSE:INFY","title":"INFOSYS"},{"proName":"NSE:TCS","title":"TCS"}],"showSymbolLogo":true,"isTransparent":true,"displayMode":"adaptive","colorTheme":"dark","locale":"en"}'
-    else:
-        src="https://s3.tradingview.com/external-embedding/embed-widget-market-overview.js"
-        cfg='{"colorTheme":"dark","dateRange":"12M","showChart":true,"locale":"en","width":"100%","height":"100%","isTransparent":true,"showSymbolLogo":true,"tabs":[{"title":"Indices","symbols":[{"s":"NSE:NIFTY","d":"NIFTY 50"},{"s":"BSE:SENSEX","d":"SENSEX"},{"s":"NSE:BANKNIFTY","d":"BANK NIFTY"}]},{"title":"Large caps","symbols":[{"s":"NSE:RELIANCE","d":"Reliance"},{"s":"NSE:HDFCBANK","d":"HDFC Bank"},{"s":"NSE:INFY","d":"Infosys"},{"s":"NSE:TCS","d":"TCS"}]},{"title":"Global","symbols":[{"s":"NASDAQ:NDX","d":"Nasdaq 100"},{"s":"SP:SPX","d":"S&P 500"}]}]}'
-    extra=65 if kind=="ticker" else 20
-    body=f'<div class="tradingview-widget-container" style="height:{height}px;width:100%"><div class="tradingview-widget-container__widget" style="height:calc(100% - 32px);width:100%"></div><script src="{src}" async>{cfg}</script></div>'
-    components.html(body,height=height+extra,scrolling=False)
+# A broad NIFTY 50 coverage universe. Yahoo Finance symbols are used through yfinance.
+NIFTY50 = [
+("ADANIENT","ADANIENT.NS"),("ADANIPORTS","ADANIPORTS.NS"),("APOLLOHOSP","APOLLOHOSP.NS"),("ASIANPAINT","ASIANPAINT.NS"),
+("AXISBANK","AXISBANK.NS"),("BAJAJ-AUTO","BAJAJ-AUTO.NS"),("BAJFINANCE","BAJFINANCE.NS"),("BAJAJFINSV","BAJAJFINSV.NS"),
+("BEL","BEL.NS"),("BHARTIARTL","BHARTIARTL.NS"),("CIPLA","CIPLA.NS"),("COALINDIA","COALINDIA.NS"),
+("DRREDDY","DRREDDY.NS"),("EICHERMOT","EICHERMOT.NS"),("ETERNAL","ETERNAL.NS"),("GRASIM","GRASIM.NS"),
+("HCLTECH","HCLTECH.NS"),("HDFCBANK","HDFCBANK.NS"),("HDFCLIFE","HDFCLIFE.NS"),("HEROMOTOCO","HEROMOTOCO.NS"),
+("HINDALCO","HINDALCO.NS"),("HINDUNILVR","HINDUNILVR.NS"),("ICICIBANK","ICICIBANK.NS"),("INDUSINDBK","INDUSINDBK.NS"),
+("INFY","INFY.NS"),("ITC","ITC.NS"),("JIOFIN","JIOFIN.NS"),("JSWSTEEL","JSWSTEEL.NS"),
+("KOTAKBANK","KOTAKBANK.NS"),("LT","LT.NS"),("M&M","M&M.NS"),("MARUTI","MARUTI.NS"),
+("NESTLEIND","NESTLEIND.NS"),("NTPC","NTPC.NS"),("ONGC","ONGC.NS"),("POWERGRID","POWERGRID.NS"),
+("RELIANCE","RELIANCE.NS"),("SBILIFE","SBILIFE.NS"),("SBIN","SBIN.NS"),("SHRIRAMFIN","SHRIRAMFIN.NS"),
+("SUNPHARMA","SUNPHARMA.NS"),("TATACONSUM","TATACONSUM.NS"),("TATAMOTORS","TATAMOTORS.NS"),("TATASTEEL","TATASTEEL.NS"),
+("TCS","TCS.NS"),("TECHM","TECHM.NS"),("TITAN","TITAN.NS"),("TRENT","TRENT.NS"),
+("ULTRACEMCO","ULTRACEMCO.NS"),("WIPRO","WIPRO.NS")
+]
+INDEX_SYMBOLS=[("NIFTY 50","^NSEI"),("BANK NIFTY","^NSEBANK"),("SENSEX","^BSESN")]
+@st.cache_data(ttl=90,show_spinner=False)
+def fetch_market_quotes():
+    import yfinance as yf
+    mapping=INDEX_SYMBOLS+[(s,t) for s,t in NIFTY50]
+    symbols=[t for _,t in mapping]
+    raw=yf.download(symbols,period="5d",interval="5m",group_by="ticker",auto_adjust=False,progress=False,threads=True,timeout=15)
+    records=[]
+    for name,ticker in mapping:
+        try:
+            if isinstance(raw.columns,pd.MultiIndex):
+                close=raw[(ticker,"Close")].dropna()
+            else:
+                close=raw["Close"].dropna()
+            if len(close)<2: raise ValueError("Intraday observations unavailable")
+            last=float(close.iloc[-1]); prev=float(close.iloc[-2])
+            # Previous completed session close is a more useful daily-change reference.
+            daily=yf.Ticker(ticker).history(period="5d",interval="1d",auto_adjust=False,timeout=10)["Close"].dropna()
+            base=float(daily.iloc[-2]) if len(daily)>=2 else prev
+            records.append({"Instrument":name,"Price":last,"Change":last-base,"Change %":(last/base-1)*100 if base else np.nan,"As of":close.index[-1],"Feed":"Yahoo Finance · intraday"})
+        except Exception:
+            try:
+                daily=yf.Ticker(ticker).history(period="5d",interval="1d",auto_adjust=False,timeout=10)["Close"].dropna()
+                if len(daily)>=1:
+                    last=float(daily.iloc[-1]); base=float(daily.iloc[-2]) if len(daily)>=2 else last
+                    records.append({"Instrument":name,"Price":last,"Change":last-base,"Change %":(last/base-1)*100 if base else 0,"As of":daily.index[-1],"Feed":"Yahoo Finance · daily fallback"})
+            except Exception:
+                records.append({"Instrument":name,"Price":np.nan,"Change":np.nan,"Change %":np.nan,"As of":pd.NaT,"Feed":"Unavailable"})
+    return pd.DataFrame(records)
 
-def sample():
+def demo_holdings():
     return pd.DataFrame([["RELIANCE",12,1280,1420],["HDFCBANK",20,1680,1740],["INFY",25,1550,1610],["ICICIBANK",15,1220,1300],["TCS",8,3900,3820],["ITC",50,430,410],["SBIN",30,790,845]],columns=["Symbol","Quantity","AverageCost","CurrentPrice"])
 
 def import_holdings(raw):
     x=raw.copy()
-    aliases={"symbol":["symbol","ticker","stock","instrument","tradingsymbol","security","company"],"quantity":["quantity","qty","shares","units","netquantity"],"avg":["averagecost","avgcost","averageprice","avgprice","buyprice","costprice"],"price":["currentprice","ltp","lastprice","marketprice","price","close"],"value":["marketvalue","currentvalue","holdingvalue","value"],"invested":["investedvalue","costvalue","totalcost","buyvalue"]}
     x.columns=[str(c).lower().replace(" ","").replace("_","") for c in x.columns]
-    m={k:next((c for c in x.columns if c in v),None) for k,v in aliases.items()}
-    if not m["symbol"] or not m["quantity"]: raise ValueError("File must contain Symbol and Quantity/Qty columns.")
-    issues=[]; rows=[]
+    aliases={"symbol":["symbol","ticker","stock","instrument","tradingsymbol","security","company"],"quantity":["quantity","qty","shares","units","netquantity"],"avg":["averagecost","avgcost","averageprice","avgprice","buyprice","costprice"],"price":["currentprice","ltp","lastprice","marketprice","price","close"],"value":["marketvalue","currentvalue","holdingvalue","value"],"invested":["investedvalue","costvalue","totalcost","buyvalue"]}
+    m={k:next((c for c in x.columns if c in vals),None) for k,vals in aliases.items()}
+    if not m["symbol"] or not m["quantity"]: raise ValueError("Include Symbol and Quantity/Qty columns.")
+    rows=[]; issues=[]
     for i,r in x.iterrows():
         sym=str(r[m["symbol"]]).strip().upper()
         q=pd.to_numeric(str(r[m["quantity"]]).replace(",",""),errors="coerce")
-        if not sym or sym=="NAN" or pd.isna(q) or q<=0:
-            issues.append(f"Row {i+2}: invalid symbol or quantity; excluded."); continue
         def val(k):
-            if not m[k]: return np.nan
-            return pd.to_numeric(str(r[m[k]]).replace("₹","").replace(",",""),errors="coerce")
+            return pd.to_numeric(str(r[m[k]]).replace("₹","").replace(",",""),errors="coerce") if m[k] else np.nan
         avg,price,value,invested=val("avg"),val("price"),val("value"),val("invested")
-        mv=q*price if pd.notna(price) and price>0 else (value if pd.notna(value) and value>0 else (q*avg if pd.notna(avg) and avg>0 else np.nan))
+        if not sym or sym=="NAN" or pd.isna(q) or q<=0:
+            issues.append(f"Row {i+2}: invalid symbol or positive quantity; excluded."); continue
+        mv=q*price if pd.notna(price) and price>0 else value if pd.notna(value) and value>0 else q*avg if pd.notna(avg) and avg>0 else np.nan
         if pd.isna(mv) or mv<=0:
-            issues.append(f"Row {i+2} ({sym}): no usable current price, market value or average cost; excluded."); continue
+            issues.append(f"Row {i+2} ({sym}): no usable price, market value or average cost; excluded."); continue
         cost=q*avg if pd.notna(avg) and avg>0 else invested
-        if pd.isna(price): issues.append(f"Row {i+2} ({sym}): current price unavailable; valued using supplied value or cost.")
+        if pd.isna(price): issues.append(f"Row {i+2} ({sym}): current price missing; market value derived from supplied value/cost.")
         rows.append({"Symbol":sym,"Quantity":float(q),"Market value":float(mv),"Cost value":float(cost) if pd.notna(cost) else np.nan})
-    if not rows: raise ValueError("No valid holdings found. Check the required columns and values.")
-    z=pd.DataFrame(rows); out=[]
-    for sym,g in z.groupby("Symbol"):
-        q=g.Quantity.sum(); mv=g["Market value"].sum(); cv=g["Cost value"].sum(min_count=1)
-        out.append({"Symbol":sym,"Quantity":q,"Average cost":cv/q if pd.notna(cv) else np.nan,"Current price":mv/q,"Market value":mv,"Cost value":cv})
-    return pd.DataFrame(out),issues,len(raw)
+    if not rows: raise ValueError("No valid holdings found. Include positive quantity and current price, market value or average cost.")
+    df=pd.DataFrame(rows); out=[]
+    for sym,g in df.groupby("Symbol"):
+        qty=g.Quantity.sum(); mv=g["Market value"].sum(); cv=g["Cost value"].sum(min_count=1)
+        out.append({"Symbol":sym,"Quantity":qty,"Average cost":cv/qty if pd.notna(cv) else np.nan,"Current price":mv/qty,"Market value":mv,"Cost value":cv})
+    return pd.DataFrame(out),issues
 
 def analyse(h):
     x=h.copy(); x["P&L"]=x["Market value"]-x["Cost value"]; x["Return %"]=x["P&L"]/x["Cost value"]*100
     total=x["Market value"].sum(); x["Weight %"]=x["Market value"]/total*100
     return x.sort_values("Market value",ascending=False),total
 
-if "atlas_h" not in st.session_state:
-    st.session_state.atlas_h,st.session_state.atlas_issues,st.session_state.atlas_rows=import_holdings(sample())
+if "atlas_holdings" not in st.session_state:
+    st.session_state.atlas_holdings,st.session_state.atlas_issues=import_holdings(demo_holdings())
     st.session_state.atlas_source="Illustrative sample portfolio"
+if "atlas_page" not in st.session_state: st.session_state.atlas_page="Home"
 
-st.markdown('<div class="brandbar"><div class="brand"><b>◈</b>ATLAS <small>FINANCE</small></div><div class="status"><i></i> RESEARCH WORKSTATION / INDIA</div></div>',unsafe_allow_html=True)
-page=st.radio("NAVIGATION",["Overview","Portfolio","Intelligence"],horizontal=True,label_visibility="collapsed",key="atlas_page")
-h=st.session_state.atlas_h.copy(); view,total=analyse(h)
-cost=view["Cost value"].sum(min_count=1); pnl=view["P&L"].sum(min_count=1)
+# Header and real navigation
+st.markdown('<div class="brandbar"><div class="brand"><span class="brand-mark">◈</span>ATLAS <small>FINANCE</small></div><div class="meta"><span class="live-dot"></span>RESEARCH WORKSTATION &nbsp; / &nbsp; INDIA EQUITIES</div></div>',unsafe_allow_html=True)
+pages=["Home","Market Monitor","Portfolio Review","Services","About","Terms"]
+navcols=st.columns([1,1.25,1.35,1,0.8,0.8])
+for col,p in zip(navcols,pages):
+    with col:
+        active="active" if st.session_state.atlas_page==p else ""
+        st.markdown(f'<div class="navbtn {active}">',unsafe_allow_html=True)
+        if st.button(p,key="nav_"+p,use_container_width=True):
+            st.session_state.atlas_page=p
+            st.rerun()
+        st.markdown('</div>',unsafe_allow_html=True)
+page=st.session_state.atlas_page
+
+# Common portfolio metrics
+holdings,total=analyse(st.session_state.atlas_holdings.copy())
+cost=holdings["Cost value"].sum(min_count=1); pnl=holdings["P&L"].sum(min_count=1)
 ret=(total/cost-1)*100 if pd.notna(cost) and cost>0 else np.nan
-top=float(view["Weight %"].max()); topname=str(view.iloc[0]["Symbol"])
+top=float(holdings["Weight %"].max()); topname=str(holdings.iloc[0]["Symbol"])
 
-if page=="Overview":
-    hero("INDIAN EQUITY INTELLIGENCE · ATLAS FINANCE","The market, <em>without the noise.</em>","A research workstation for Indian equities. Follow market conditions, understand portfolio exposures and turn your holdings into a structured investment review.")
-    st.markdown('<div class="eyebrow">LIVE MARKET TAPE · TRADINGVIEW</div>',unsafe_allow_html=True); tv("ticker",55)
-    a,b=st.columns([1.25,1])
+if page=="Home":
+    hero("INDEPENDENT EQUITY RESEARCH WORKSPACE","Research with <em>discipline.</em>","ATLAS brings Indian market context, portfolio diagnostics and structured research into one focused workspace. Understand the market. Review your holdings. Make your own decisions with better evidence.")
+    a,b,c=st.columns([1,1,1])
     with a:
-        st.markdown('<div class="panel"><div class="eyebrow">MARKET TERMINAL</div><h3>NIFTY 50 · LIVE CHART</h3>',unsafe_allow_html=True); tv("chart",430); st.markdown('</div>',unsafe_allow_html=True)
+        metric("MARKET COVERAGE","NIFTY 50","Benchmark + constituent watchlist")
     with b:
-        st.markdown('<div class="panel"><div class="eyebrow">YOUR PORTFOLIO SNAPSHOT</div><h3>Capital at a glance</h3></div>',unsafe_allow_html=True)
-        x,y=st.columns(2)
-        with x: metric("PORTFOLIO VALUE",cash(total),f"{len(view)} unique positions")
-        with y: metric("UNREALISED P&L",cash(pnl) if pd.notna(pnl) else "N/A",f"{ret:+.2f}% on cost" if pd.notna(ret) else "Cost basis incomplete")
-        x,y=st.columns(2)
-        with x: metric("TOP POSITION",f"{top:.1f}%",topname)
-        with y: metric("DATA SOURCE","LOCAL","Uploaded or sample holdings")
-        st.markdown('<div class="panel"><div class="eyebrow">THREE WORKSPACES</div><h3>Market · Portfolio · Intelligence</h3><p style="color:#91a0bc;line-height:1.8">Track market context. Import your actual holdings. Review concentration, risk flags and portfolio construction actions.</p></div>',unsafe_allow_html=True)
-    st.markdown('<div class="eyebrow">MARKET OVERVIEW · INDICES / LARGE CAPS / GLOBAL</div>',unsafe_allow_html=True); tv("overview",460)
-    st.markdown('<div class="footer"><span>ATLAS FINANCE / DEVELOPMENT BUILD</span><span>TradingView data timing and availability depend on provider entitlements.</span></div>',unsafe_allow_html=True)
+        metric("PORTFOLIO TOOLS","6 modules","Import · Allocation · P&L · Risk review")
+    with c:
+        metric("RESEARCH APPROACH","Evidence-led","Transparent methods and limitations")
+    st.markdown("")
+    heading("Market, in context","A concise view of benchmark performance and the stocks that drive Indian equity indices.")
+    try:
+        quotes=fetch_market_quotes()
+        idx=quotes[quotes["Instrument"].isin(["NIFTY 50","BANK NIFTY","SENSEX"])]
+        cols=st.columns(3)
+        for col,(_,r) in zip(cols,idx.iterrows()):
+            with col:
+                val=money(r.Price) if pd.notna(r.Price) else "Unavailable"
+                change=f'{r["Change"]:+,.2f} ({r["Change %"]:+.2f}%)' if pd.notna(r["Change"]) else "Feed unavailable"
+                metric(r["Instrument"],val,change)
+        st.caption("Indicative market quotes sourced through Yahoo Finance. Intraday availability and delays vary by instrument and exchange.")
+    except Exception as e:
+        st.warning(f"Market feed could not be loaded: {e}. Open Market Monitor to retry.")
+    st.markdown("")
+    left,right=st.columns([1.2,1])
+    with left:
+        panel_open("THE ATLAS WORKFLOW","From market noise to a repeatable process")
+        st.markdown("**01 / Observe** — Follow benchmarks, sector proxies and constituent performance.  \n**02 / Measure** — Import holdings and calculate portfolio exposures.  \n**03 / Investigate** — Identify concentration, data gaps and areas requiring deeper research.  \n**04 / Review** — Use a consistent checklist instead of ad-hoc reactions.")
+        panel_close()
+    with right:
+        panel_open("DESIGNED FOR","Investors who want to do the work")
+        st.markdown("ATLAS is a research and analytics workspace for self-directed market participants, finance students and analysts. It is not a broker, exchange or investment adviser.")
+        panel_close()
+    heading("Explore the workspace")
+    cards=st.columns(3)
+    for col,(num,title,desc,target) in zip(cards,[("01","Market Monitor","Track NIFTY 50, Bank Nifty, Sensex and constituent moves.","Market Monitor"),("02","Portfolio Review","Import holdings and inspect allocation, returns and concentration.","Portfolio Review"),("03","Services","Explore the analytical workflows available in ATLAS.","Services")]):
+        with col:
+            panel_open("WORKSPACE / "+num,title); st.markdown(desc); panel_close()
+            if st.button("Explore "+title+" →",key="home_"+num,use_container_width=True):
+                st.session_state.atlas_page=target; st.rerun()
+    st.markdown('<div class="smallnote">Market data is indicative and may be delayed. Portfolio analytics depend on the quality and completeness of uploaded data.</div>',unsafe_allow_html=True)
 
-elif page=="Portfolio":
-    hero("PORTFOLIO WORKSPACE / 02","Know exactly <em>what you own.</em>","Import a broker export or your own CSV/Excel holdings. ATLAS validates rows, consolidates duplicate symbols and calculates allocation and cost-basis performance.")
-    st.markdown('<div class="panel"><div class="eyebrow">IMPORT HOLDINGS</div><h3>Upload CSV or Excel workbook</h3><p style="color:#91a0bc">Recognised fields: Symbol, Quantity, Average Cost, Current Price, Market Value. Files are processed in this Streamlit session and are not sent to a broker.</p>',unsafe_allow_html=True)
-    uploaded=st.file_uploader("Choose portfolio file",type=["csv","xlsx","xls"],key="atlas_upload")
+elif page=="Market Monitor":
+    hero("MARKET MONITOR / INDIA","See the market <em>as it moves.</em>","Benchmark dashboard and NIFTY 50 constituent monitor. Quotes are fetched from Yahoo Finance; this is an indicative third-party feed, not an exchange-authorised real-time terminal.")
+    if st.button("Refresh market data",type="primary"):
+        fetch_market_quotes.clear()
+    with st.spinner("Retrieving available market quotes…"):
+        try:
+            quotes=fetch_market_quotes()
+        except Exception as e:
+            quotes=pd.DataFrame()
+            st.error(f"Market data provider is unavailable: {e}")
+    if not quotes.empty:
+        indices=quotes[quotes["Instrument"].isin(["NIFTY 50","BANK NIFTY","SENSEX"])]
+        cols=st.columns(3)
+        for col,(_,r) in zip(cols,indices.iterrows()):
+            with col:
+                change=f'{r["Change"]:+,.2f} · {r["Change %"]:+.2f}%' if pd.notna(r["Change"]) else "Change unavailable"
+                metric(r["Instrument"],money(r.Price) if pd.notna(r.Price) else "Unavailable",change)
+        st.markdown("")
+        good=quotes[~quotes["Instrument"].isin(["NIFTY 50","BANK NIFTY","SENSEX"])].copy()
+        good["Status"]=np.where(good.Price.notna(),"Quote available","Unavailable")
+        good=good.sort_values("Change %",ascending=False,na_position="last")
+        c1,c2,c3=st.columns(3)
+        with c1: metric("CONSTITUENTS",str(len(good)),"NIFTY 50 universe")
+        with c2: metric("QUOTES AVAILABLE",str(int(good.Price.notna().sum())),"Provider returned a price")
+        with c3: metric("UNAVAILABLE",str(int(good.Price.isna().sum())),"No usable quote returned")
+        tab1,tab2=st.tabs(["Constituent performance","All instruments"])
+        with tab1:
+            st.dataframe(good[["Instrument","Price","Change","Change %","As of","Status"]].style.format({"Price":"₹{:,.2f}","Change":"{:+,.2f}","Change %":"{:+.2f}%"}),use_container_width=True,hide_index=True)
+        with tab2:
+            st.dataframe(quotes.style.format({"Price":"₹{:,.2f}","Change":"{:+,.2f}","Change %":"{:+.2f}%"}),use_container_width=True,hide_index=True)
+        usable=good.dropna(subset=["Change %"])
+        if not usable.empty:
+            heading("Constituent leaders and laggards","Sorted by latest available daily percentage change. This is not a buy/sell ranking.")
+            leaders=usable.head(8); laggards=usable.tail(8).sort_values("Change %")
+            a,b=st.columns(2)
+            with a:
+                panel_open("RELATIVE STRENGTH","Top performers")
+                st.dataframe(leaders[["Instrument","Price","Change %"]].style.format({"Price":"₹{:,.2f}","Change %":"{:+.2f}%"}),use_container_width=True,hide_index=True); panel_close()
+            with b:
+                panel_open("RELATIVE WEAKNESS","Bottom performers")
+                st.dataframe(laggards[["Instrument","Price","Change %"]].style.format({"Price":"₹{:,.2f}","Change %":"{:+.2f}%"}),use_container_width=True,hide_index=True); panel_close()
+        st.caption("Quote timestamps are shown in the table. Provider history may be delayed, stale, incomplete or unavailable outside market hours. Yahoo Finance is not an official exchange feed.")
+    else:
+        st.warning("No quotes were returned. Try again later; do not substitute sample prices for live market data.")
+
+elif page=="Portfolio Review":
+    hero("PORTFOLIO REVIEW / PRIVATE WORKSPACE","Know what you <em>own.</em>","Import your holdings to calculate market value, invested capital, unrealised performance and portfolio concentration. Your uploaded file is processed in this Streamlit session.")
+    panel_open("IMPORT / VALIDATE","Upload a broker export or holdings file")
+    st.markdown("Accepted formats: CSV and Excel. Recognised columns include Symbol, Quantity, Average Cost, Current Price, Market Value and Invested Value.")
+    upload=st.file_uploader("Choose holdings file",type=["csv","xlsx","xls"],key="portfolio_upload")
     a,b=st.columns(2)
     with a:
-        if st.button("Load sample portfolio",type="primary",use_container_width=True):
-            st.session_state.atlas_h,st.session_state.atlas_issues,st.session_state.atlas_rows=import_holdings(sample()); st.session_state.atlas_source="Illustrative sample portfolio"; st.rerun()
+        if st.button("Load illustrative sample",use_container_width=True):
+            st.session_state.atlas_holdings,st.session_state.atlas_issues=import_holdings(demo_holdings()); st.session_state.atlas_source="Illustrative sample portfolio"; st.rerun()
     with b:
-        st.download_button("Download CSV template","Symbol,Quantity,AverageCost,CurrentPrice\nRELIANCE,12,1280,1420\nHDFCBANK,20,1680,1740\nINFY,25,1550,1610\n","atlas-portfolio-template.csv","text/csv",use_container_width=True)
-    st.markdown('</div>',unsafe_allow_html=True)
-    if uploaded is not None:
+        st.download_button("Download CSV template","Symbol,Quantity,AverageCost,CurrentPrice\nRELIANCE,12,1280,1420\nHDFCBANK,20,1680,1740\nINFY,25,1550,1610\n","atlas-holdings-template.csv","text/csv",use_container_width=True)
+    panel_close()
+    if upload is not None:
         try:
-            raw=pd.read_csv(uploaded) if uploaded.name.lower().endswith(".csv") else pd.read_excel(uploaded)
-            new,issues,nrows=import_holdings(raw); st.session_state.atlas_h=new; st.session_state.atlas_issues=issues; st.session_state.atlas_rows=nrows; st.session_state.atlas_source=uploaded.name
-            st.success(f"Imported {len(new)} unique holdings from {uploaded.name}.")
-        except Exception as e: st.error(f"Import failed: {e}")
-    view,total=analyse(st.session_state.atlas_h.copy()); cost=view["Cost value"].sum(min_count=1); pnl=view["P&L"].sum(min_count=1)
+            raw=pd.read_csv(upload) if upload.name.lower().endswith(".csv") else pd.read_excel(upload)
+            new,issues=import_holdings(raw)
+            st.session_state.atlas_holdings=new; st.session_state.atlas_issues=issues; st.session_state.atlas_source=upload.name
+            st.success(f"Imported {len(new)} unique positions from {upload.name}.")
+        except Exception as e:
+            st.error(f"Import failed: {e}")
+    h,total=analyse(st.session_state.atlas_holdings.copy()); cost=h["Cost value"].sum(min_count=1); pnl=h["P&L"].sum(min_count=1)
     ret=(total/cost-1)*100 if pd.notna(cost) and cost>0 else np.nan
     a,b,c,d=st.columns(4)
-    with a: metric("MARKET VALUE",cash(total),f"{len(view)} positions")
-    with b: metric("INVESTED VALUE",cash(cost) if pd.notna(cost) else "N/A","Imported cost basis")
-    with c: metric("UNREALISED P&L",cash(pnl) if pd.notna(pnl) else "N/A",f"{ret:+.2f}% on cost" if pd.notna(ret) else "Cost basis incomplete")
-    with d: metric("LARGEST POSITION",f"{view['Weight %'].max():.1f}%",str(view.iloc[0].Symbol))
-    left,right=st.columns([.8,1.2])
+    with a: metric("MARKET VALUE",money(total),f"{len(h)} unique positions")
+    with b: metric("INVESTED VALUE",money(cost) if pd.notna(cost) else "Incomplete","Imported cost basis")
+    with c: metric("UNREALISED P&L",money(pnl) if pd.notna(pnl) else "N/A",f"{ret:+.2f}% on cost" if pd.notna(ret) else "Cost basis incomplete")
+    with d: metric("LARGEST POSITION",f'{h["Weight %"].max():.1f}%',str(h.iloc[0].Symbol))
+    left,right=st.columns([.85,1.15])
     with left:
-        st.markdown('<div class="panel"><div class="eyebrow">CAPITAL ALLOCATION</div><h3>Portfolio weights</h3>',unsafe_allow_html=True)
-        fig=px.pie(view,names="Symbol",values="Market value",hole=.65,color_discrete_sequence=px.colors.qualitative.Bold); fig.update_layout(template="plotly_dark",paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",margin=dict(l=0,r=0,t=10,b=0),height=350)
-        st.plotly_chart(fig,use_container_width=True); st.markdown('</div>',unsafe_allow_html=True)
+        panel_open("ALLOCATION","Where your capital sits")
+        fig=px.pie(h,names="Symbol",values="Market value",hole=.65,color_discrete_sequence=px.colors.qualitative.Bold)
+        fig.update_layout(template="plotly_dark",paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",margin=dict(l=0,r=0,t=10,b=0),height=340)
+        st.plotly_chart(fig,use_container_width=True); panel_close()
     with right:
-        st.markdown('<div class="panel"><div class="eyebrow">POSITION LEDGER</div><h3>Holdings breakdown</h3>',unsafe_allow_html=True)
-        st.dataframe(view.style.format({"Quantity":"{:,.2f}","Average cost":"₹{:,.2f}","Current price":"₹{:,.2f}","Market value":"₹{:,.2f}","Cost value":"₹{:,.2f}","P&L":"₹{:,.2f}","Return %":"{:+.2f}%","Weight %":"{:.2f}%"}),use_container_width=True,hide_index=True)
-        st.markdown('</div>',unsafe_allow_html=True)
+        panel_open("POSITION LEDGER","Holdings breakdown")
+        st.dataframe(h.style.format({"Quantity":"{:,.2f}","Average cost":"₹{:,.2f}","Current price":"₹{:,.2f}","Market value":"₹{:,.2f}","Cost value":"₹{:,.2f}","P&L":"₹{:,.2f}","Return %":"{:+.2f}%","Weight %":"{:.2f}%"}),use_container_width=True,hide_index=True); panel_close()
     if st.session_state.atlas_issues:
         with st.expander("Import validation warnings",expanded=True):
             for issue in st.session_state.atlas_issues: st.warning(issue)
-    st.caption(f"Source: {st.session_state.atlas_source}. No live repricing of individual holdings in this build.")
-    st.download_button("Export analysed holdings CSV",view.to_csv(index=False).encode("utf-8"),"atlas-portfolio-analysis.csv","text/csv")
+    st.download_button("Export analysed holdings",h.to_csv(index=False).encode("utf-8"),"atlas-portfolio-review.csv","text/csv")
+    st.markdown("")
+    heading("Portfolio construction review","Simple diagnostic flags based on your imported positions. Not a formal risk model.")
+    weights=h["Weight %"].to_numpy(); top=float(weights.max()); top3=float(np.sort(weights)[-3:].sum()); n=len(h)
+    flags=[]
+    if top>25: flags.append(("HIGH",f'{h.iloc[0].Symbol} is {top:.1f}% of portfolio value. Review single-stock concentration.'))
+    if top3>60: flags.append(("HIGH",f"Your three largest positions account for {top3:.1f}% of portfolio value. Check sector and factor overlap."))
+    if n<5: flags.append(("MEDIUM",f"Only {n} unique positions are present. Diversification may be limited."))
+    if h["Cost value"].isna().any(): flags.append(("HIGH","Some cost-basis data is missing; portfolio-level P&L is incomplete."))
+    if not flags: flags.append(("REVIEW","No major concentration threshold was breached by this simple screen. That does not establish that the portfolio is low-risk."))
+    for level,msg in flags:
+        (st.error if level=="HIGH" else st.warning)(f"{level} · {msg}")
+    st.caption(f"Source: {st.session_state.atlas_source}. Current prices are taken from your file; ATLAS does not automatically refresh each holding in this build.")
+
+elif page=="Services":
+    hero("WHAT ATLAS OFFERS / RESEARCH SERVICES","A connected research <em>workflow.</em>","ATLAS is designed to help investors and analysts move from market observation to portfolio measurement and structured research. These are the current capabilities and the roadmap—not claims that unfinished tools are already operational.")
+    services=[
+    ("01","Market Monitor","Benchmark and constituent quote monitoring for NIFTY 50, Bank Nifty and Sensex, with percentage-change sorting and availability checks.","Available in this build"),
+    ("02","Portfolio Review","CSV/Excel holdings import, validation, duplicate consolidation, allocation, cost basis and unrealised P&L.","Available in this build"),
+    ("03","Portfolio Construction","Concentration diagnostics, top-position exposure, missing cost-basis flags and prioritised review prompts.","Available in this build"),
+    ("04","Equity Research","Company fundamentals, financial statements, valuation, peer comparison and earnings-quality analysis.","Planned"),
+    ("05","News & Events Intelligence","Company-matched news, corporate announcements, earnings calendar and event-impact research.","Planned"),
+    ("06","Quantitative Research","Backtesting, benchmark comparison, walk-forward validation, portfolio optimisation and scenario analysis.","Planned"),
+    ("07","Risk Analytics","Volatility, drawdown, VaR, expected shortfall, factor exposure and stress testing.","Planned"),
+    ("08","Research Workspace","Saved screens, watchlists, research notes, reports and persistent user workspaces.","Planned")]
+    for i in range(0,len(services),2):
+        a,b=st.columns(2)
+        for col,item in zip([a,b],services[i:i+2]):
+            with col:
+                panel_open("SERVICE / "+item[0],item[1])
+                st.markdown(item[2])
+                st.markdown(f'<span class="tag">{item[3]}</span>',unsafe_allow_html=True)
+                panel_close()
+    st.info("Roadmap items are not represented as available functionality. Market quotes are third-party indicative data; portfolio analytics rely on user-supplied files.")
+
+elif page=="About":
+    hero("ABOUT ATLAS / PRODUCT PRINCIPLES","Built for research, not <em>noise.</em>","ATLAS Finance is an independent financial analytics project focused on Indian equities. Its purpose is to make market context, portfolio exposures and research workflows easier to inspect.")
+    heading("Why ATLAS exists")
+    st.markdown("Investors often work across disconnected tools: one for prices, another for holdings, another for company research and another for risk. ATLAS aims to bring these workflows into a coherent workspace with transparent calculations and explicit data limitations.")
+    a,b=st.columns(2)
+    with a:
+        panel_open("PRINCIPLE 01","Evidence over presentation")
+        st.markdown("A polished chart is not evidence. ATLAS should identify the source, timestamp, coverage and assumptions behind every important output.")
+        panel_close()
+        panel_open("PRINCIPLE 02","Explainable analytics")
+        st.markdown("Portfolio calculations and diagnostic rules should be inspectable, reproducible and testable—not hidden behind opaque scores.")
+        panel_close()
+    with b:
+        panel_open("PRINCIPLE 03","User-controlled research")
+        st.markdown("The user supplies portfolio data and makes their own decisions. ATLAS does not place orders or claim to manage capital.")
+        panel_close()
+        panel_open("PRINCIPLE 04","Honest product boundaries")
+        st.markdown("Features are labelled available or planned. Third-party market data is not described as exchange-authorised real-time data.")
+        panel_close()
+    heading("Current product status")
+    st.markdown("This is a development-stage research application. It is not a registered broker, exchange, portfolio manager, investment adviser or research analyst. No SEBI registration or endorsement is claimed.")
 
 else:
-    hero("PORTFOLIO INTELLIGENCE / 03","What your portfolio <em>is telling you.</em>","A transparent review of concentration, diversification and data completeness. Findings are calculated from your imported holdings—not invented recommendations.")
-    view,total=analyse(st.session_state.atlas_h.copy()); weights=view["Weight %"].to_numpy(); top=float(weights.max()); top3=float(np.sort(weights)[-3:].sum()); n=len(view); coverage=float(view["Cost value"].notna().mean()*100)
-    score=100-(25 if top>35 else 15 if top>25 else 8 if top>18 else 0)-(20 if top3>70 else 12 if top3>55 else 0)-(20 if n<5 else 10 if n<8 else 0)-(10 if coverage<100 else 0); score=max(0,score)
-    label="Basic checks look balanced" if score>=75 else "Some portfolio risks need review" if score>=50 else "Concentration or data gaps need attention"
-    a,b=st.columns([3,1])
-    with a: st.markdown(f'<div class="panel"><div class="eyebrow">PORTFOLIO HEALTH CHECK</div><h3>{label}</h3><p style="color:#91a0bc">Based on {n} holdings and {cash(total)}. This is a simple heuristic, not a probability of profit or a formal risk rating.</p><p style="color:#91a0bc">Largest position: {topname} ({top:.1f}%) · Top three: {top3:.1f}%</p></div>',unsafe_allow_html=True)
-    with b: metric("CONSTRUCTION CHECK",f"{score}/100","Heuristic only")
-    strengths=[]; risks=[]; actions=[]
-    if n>=8: strengths.append(f"{n} unique holdings provide more breadth than a very concentrated portfolio.")
-    if top<=20: strengths.append(f"Largest position {topname} is {top:.1f}% of total value.")
-    if coverage==100: strengths.append("Cost basis is present for all holdings.")
-    if not strengths: strengths.append("Holdings imported and consolidated by symbol; a measurable review baseline is available.")
-    if top>25: risks.append(f"{topname} is {top:.1f}% of portfolio value; a single-company event could materially affect the portfolio."); actions.append(("HIGH","Review single-stock concentration","Set a position-size limit aligned with your risk budget; use staged rules rather than reacting to short-term moves."))
-    if top3>60: risks.append(f"Your three largest holdings represent {top3:.1f}% of total value."); actions.append(("HIGH","Review top-three exposure","Check whether the largest holdings share sector, factor, interest-rate or commodity risks."))
-    if n<5: risks.append(f"Only {n} holdings are present; company-level diversification may be limited."); actions.append(("MEDIUM","Evaluate diversification","Review sector, market-cap and business-driver exposures. Do not add holdings just to increase the count."))
-    if coverage<100: risks.append(f"Cost basis is missing for {100-coverage:.1f}% of holdings; portfolio return is incomplete."); actions.append(("HIGH","Complete cost-basis data","Add average purchase prices or invested values for every position."))
-    if not risks: risks.append("No major concentration threshold was breached by this simple screen. This does not establish that the portfolio is low-risk.")
-    actions += [("MEDIUM","Check sector and factor overlap","Different tickers can still share the same macroeconomic, commodity or demand exposure."),("MEDIUM","Review fundamentals and valuation","Examine earnings growth, cash-flow conversion, leverage, promoter ownership, valuation and the original investment thesis."),("LOW","Define monitoring rules","Set thesis-break conditions, maximum position weights and review triggers.")]
-    l,r=st.columns(2)
-    with l:
-        st.markdown('<div class="panel"><div class="eyebrow">POSITIVE OBSERVATIONS</div><h3>What looks constructive</h3>',unsafe_allow_html=True)
-        for x in strengths: st.success(x)
-        st.markdown('</div>',unsafe_allow_html=True)
-    with r:
-        st.markdown('<div class="panel"><div class="eyebrow">RISK FLAGS</div><h3>What needs attention</h3>',unsafe_allow_html=True)
-        for x in risks: st.warning(x)
-        st.markdown('</div>',unsafe_allow_html=True)
-    st.markdown('<div class="panel"><div class="eyebrow">PRIORITISED REVIEW</div><h3>Portfolio improvement checklist</h3>',unsafe_allow_html=True)
-    for i,(priority,title,desc) in enumerate(actions,1):
-        st.markdown(f"**{i:02d} · {title}**  \n{priority} · {desc}")
-        if i<len(actions): st.divider()
-    st.markdown('</div>',unsafe_allow_html=True)
-    st.markdown('<div class="eyebrow">CURRENT MARKET CONTEXT · LIVE WIDGET</div>',unsafe_allow_html=True); tv("overview",460)
-    st.info("Market context is supplied by TradingView. ATLAS does not yet match news, earnings events or sector trends to each holding. This is not personalised investment advice.")
-    st.markdown('<div class="footer"><span>ATLAS FINANCE / INTELLIGENCE</span><span>Evidence before conviction · Not investment advice</span></div>',unsafe_allow_html=True)
+    hero("LEGAL / TERMS OF USE","Clear boundaries. <em>Responsible research.</em>","Please read these terms before using ATLAS Finance. This development-stage application is provided for informational, educational and analytical purposes.")
+    sections=[
+    ("1. Acceptance","By accessing ATLAS Finance, you agree to use the application subject to these terms. If you do not agree, discontinue use."),
+    ("2. Informational purpose","ATLAS provides market information, portfolio calculations and research utilities. Nothing on the platform is investment advice, a recommendation, solicitation, offer, or assurance of returns."),
+    ("3. No regulated services","ATLAS does not claim to be registered with SEBI as an investment adviser, research analyst, broker, portfolio manager or exchange. No regulated service is offered through this development build."),
+    ("4. Market data","Market quotes may be delayed, incomplete, stale or unavailable. Third-party data providers and exchanges control data availability and licensing. Verify important prices and corporate actions with official sources before acting."),
+    ("5. User data and uploads","You are responsible for ensuring that you have the right to upload any portfolio or financial data. Uploaded files are processed in the application session. Do not upload credentials, passwords, API keys or highly sensitive personal information. This build does not provide a production-grade private financial vault."),
+    ("6. Accuracy and availability","The application is provided on an as-is and as-available basis. Calculations depend on the accuracy, completeness and format of the supplied data. Software defects, provider outages and data errors may occur."),
+    ("7. No execution or custody","ATLAS does not connect to a broker for order placement, hold funds, execute trades or take custody of assets."),
+    ("8. Limitation of responsibility","To the extent permitted by applicable law, the project and its contributors disclaim liability for losses arising from reliance on platform outputs, data interruptions, calculation errors or investment decisions."),
+    ("9. Intellectual property","The ATLAS name, interface and original project materials are provided for the project’s development and demonstration. Third-party names, data and marks belong to their respective owners."),
+    ("10. Changes","These terms may be revised as the product evolves. Continued use after a revision constitutes acceptance of the revised terms."),
+    ("11. Governing law","These terms are intended to be interpreted under the laws of India, subject to applicable mandatory consumer and data-protection laws.")
+    ]
+    for title,body in sections:
+        panel_open("TERMS OF USE",title); st.markdown(body); panel_close()
+    st.warning("This is a product-development draft, not legal advice or a lawyer-reviewed privacy policy. A separate privacy notice, data-retention policy, security review and jurisdiction-specific legal review are required before public production use.")
+
+# Global footer, with section navigation
+st.markdown('<div class="footer"><div class="footerline"><span>◈ ATLAS FINANCE · INDIAN EQUITY RESEARCH WORKSPACE</span><span>Independent project · Development stage</span></div><hr><div class="footerline"><span>Market data: Yahoo Finance, third-party and potentially delayed. Verify independently.</span><span>Not investment advice · No order execution · No SEBI registration claimed</span></div></div>',unsafe_allow_html=True)
