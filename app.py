@@ -57,7 +57,7 @@ def import_holdings(raw):
     issues=[]; rows=[]
     for i,r in x.iterrows():
         sym=str(r[m["symbol"]]).strip().upper()
-        q=pd.to_numeric(str(r[m["quantity"]).replace(",",""),errors="coerce")
+        q=pd.to_numeric(str(r[m["quantity"]]).replace(",",""),errors="coerce")
         if not sym or sym=="NAN" or pd.isna(q) or q<=0:
             issues.append(f"Row {i+2}: invalid symbol or quantity; excluded."); continue
         def val(k):
