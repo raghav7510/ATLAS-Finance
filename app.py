@@ -887,7 +887,7 @@ elif page=="Fundamental Screener":
                             if (
                                 (not use_ebitda or "EBITDA margin %" in applicable_metrics(group))
                                 and (not use_debt or "Debt / equity" in applicable_metrics(group))
-                                and (not positive_fcf or "Positive free cash flow" in __import__("atlas.sector_screening",fromlist=["applicable_metrics"]).applicable_metrics(group))
+                                and (not positive_fcf or "Positive free cash flow" in applicable_metrics(group))
                             )
                         }
                     )
