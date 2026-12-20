@@ -22,7 +22,7 @@ header[data-testid="stHeader"]{background:transparent;height:2.4rem}
 .brandbar{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:7px 0 17px;margin-bottom:17px}
 .brand{font:800 21px Sora;letter-spacing:-.06em;color:#f6f8ff}.brand-mark{display:inline-grid;place-items:center;width:35px;height:35px;border:1px solid #829bff;border-radius:10px;color:#a8b9ff;margin-right:10px}
 .brand small{font:10px 'DM Mono';letter-spacing:.15em;color:#91a0bb;margin-left:7px}
-.meta{font:10px 'DM Mono';letter-spacing:.14em;color:#9aadd1}.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:8px;box-shadow:0 0 10px #40d6ad66}
+.meta{font:10px 'DM Mono';letter-spacing:.14em;color:#9aadd1}.status-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--blue);margin-right:8px}
 div[data-testid="stHorizontalBlock"]{gap:10px}
 .navbtn .stButton button{height:43px;width:100%;border-radius:8px;border:1px solid transparent;background:transparent;color:#9eacc4;font:600 12px Manrope;white-space:nowrap}
 .navbtn.active .stButton button{background:#172945;border-color:#354e78;color:#f4f7ff}
@@ -296,7 +296,7 @@ if "atlas_holdings" not in st.session_state:
 if "atlas_page" not in st.session_state: st.session_state.atlas_page="Home"
 
 # Header and real navigation
-st.markdown('<div class="brandbar"><div class="brand"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4 35 20 20 36 5 20Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M20 11 28 20 20 29 12 20Z" fill="currentColor" opacity=".95"/><circle cx="20" cy="20" r="2.3" fill="#0b0f16"/></svg></span>ATLAS <small>FINANCE</small></div><div class="meta"><span class="live-dot"></span>RESEARCH WORKSTATION &nbsp; / &nbsp; INDIA EQUITIES</div></div>',unsafe_allow_html=True)
+st.markdown('<div class="brandbar"><div class="brand"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4 35 20 20 36 5 20Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M20 11 28 20 20 29 12 20Z" fill="currentColor" opacity=".95"/><circle cx="20" cy="20" r="2.3" fill="#0b0f16"/></svg></span>ATLAS <small>FINANCE</small></div><div class="meta"><span class="status-dot"></span>THIRD-PARTY DATA &nbsp; / &nbsp; INDIA EQUITIES</div></div>',unsafe_allow_html=True)
 pages=["Home","Portfolio Review","Services","About"]
 navcols=st.columns([1.15,1.35,1,0.9])
 for col,p in zip(navcols,pages):
