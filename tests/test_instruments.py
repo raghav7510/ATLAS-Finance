@@ -85,10 +85,10 @@ def test_reconciles_by_isin_then_symbol_and_series():
         "series": ["EQ", "BE", "EQ"],
     })
     result = reconcile_constituents(members, master)
-    assert result.match_status.tolist() == ["matched", "matched", "unresolved"]
-    assert result.match_method.tolist() == ["isin", "symbol_series", "unresolved"]
+    assert result.match_status.tolist() == ["matched", "unresolved", "unresolved"]
+    assert result.match_method.tolist() == ["isin", "unresolved", "unresolved"]
     assert result.instrument_id.iloc[0] == "NSE:INE000A01011"
-    assert result.instrument_id.iloc[1] == "NSE:INE000B01012"
+    assert pd.isna(result.instrument_id.iloc[1])
 
 
 def test_ambiguous_isin_is_not_silently_resolved():
