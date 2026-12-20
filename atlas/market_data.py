@@ -81,6 +81,28 @@ def normalise_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
     return data.sort_index()
 
 
+def latest_raw_close_prices(histories: dict[str, PriceHistory]) -> dict[str, float]:
+    """Return the latest unadjusted close by caller-supplied instrument key.
+
+    This is for mark-to-market valuation. Historical return analysis may use
+    adjusted_close, but portfolio market value must use the quoted raw close.
+    """
+    prices: dict[str, float] = {}
+    for symbol, history in histories.items():
+        if not isinstance(history, PriceHistory):
+            continue
+        frame = history.frame
+        if not isinstance(frame, pd.DataFrame) or "close" not in frame.columns:
+            continue
+        close = pd.to_numeric(frame["close"], errors="coerce").dropna()
+        if close.empty:
+            continue
+        value = float(close.iloc[-1])
+        if pd.notna(value) and value > 0 and pd.api.types.is_number(value):
+            prices[str(symbol).strip().upper()] = value
+    return prices
+
+
 class YahooFinanceProvider:
     """Yahoo Finance adapter for research/EOD use, not an authorised live feed."""
 
