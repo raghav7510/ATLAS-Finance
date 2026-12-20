@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from atlas.fundamentals import FundamentalsError, YahooFundamentalsProvider, calculate_fundamental_metrics
+from atlas.sector_screening import apply_company_metadata, applicable_metrics
 
 MAX_COMPANIES_PER_RUN = 25
 
@@ -20,7 +21,7 @@ OUTPUT_COLUMNS = [
     "Net income growth %", "EBITDA margin %", "Net margin %", "ROE %",
     "Debt / equity", "Operating cash flow", "Free cash flow",
     "Cash conversion", "FCF / net income", "Provider", "Retrieved at",
-    "Data status",
+    "Data status", "Sector", "Industry", "Screening group", "Applicable filters",
 ]
 
 
@@ -29,6 +30,7 @@ def run_fundamental_scan(
     frequency: str = "annual",
     provider=None,
     max_companies: int = MAX_COMPANIES_PER_RUN,
+    company_metadata: dict[str, dict] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Evaluate a bounded symbol->provider-ticker mapping.
 
@@ -103,6 +105,7 @@ def run_fundamental_scan(
     results = pd.DataFrame(rows, columns=OUTPUT_COLUMNS)
     if not results.empty:
         results = results.sort_values("Symbol").reset_index(drop=True)
+    results = apply_company_metadata(results, company_metadata)
     diagnostic_frame = pd.DataFrame(diagnostics, columns=[
         "Symbol", "Status", "Reporting period", "Available metrics", "Total metrics", "Message"
     ])
@@ -135,9 +138,23 @@ def filter_fundamental_results(
         if not math.isfinite(float(threshold)):
             raise ValueError(f"{field} threshold must be finite.")
         values = pd.to_numeric(filtered[field], errors="coerce")
-        mask = values.ge(float(threshold)) if direction == "min" else values.le(float(threshold))
-        filtered = filtered.loc[mask.fillna(False)]
+        value_mask = values.ge(float(threshold)) if direction == "min" else values.le(float(threshold))
+        if "Screening group" in filtered.columns:
+            applicable = filtered["Screening group"].map(
+                lambda group: field in applicable_metrics(str(group))
+            )
+        else:
+            # Legacy/manual frames have no verified sector metadata. Only the
+            # sector-neutral growth filters may be used without classification.
+            applicable = pd.Series(field in {"Revenue growth %", "Net income growth %"}, index=filtered.index)
+        filtered = filtered.loc[(value_mask.fillna(False) & applicable)]
     if require_positive_fcf:
         fcf = pd.to_numeric(filtered["Free cash flow"], errors="coerce")
-        filtered = filtered.loc[fcf.gt(0).fillna(False)]
+        if "Screening group" in filtered.columns:
+            applicable = filtered["Screening group"].map(
+                lambda group: "Positive free cash flow" in applicable_metrics(str(group))
+            )
+        else:
+            applicable = pd.Series(False, index=filtered.index)
+        filtered = filtered.loc[(fcf.gt(0).fillna(False) & applicable)]
     return filtered.reset_index(drop=True)
