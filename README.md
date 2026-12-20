@@ -7,6 +7,7 @@ ATLAS Finance is a Streamlit-based Indian-equity research and portfolio analytic
 - **Home:** indicative market terminal, NIFTY 500 universe when a validated snapshot is deployed, market breadth, constituent movers and sector summaries.
 - **Stock Intelligence:** price history, candlestick chart and technical indicators.
 - **Fundamental Intelligence:** third-party annual/quarterly financial statements, normalised metrics and ratio history. Figures are unverified third-party data and should be checked against company filings.
+- **Market Scanners:** on-demand NIFTY 500/NIFTY 50-fallback technical screening using daily SMA-50/SMA-200, RSI-14, MACD and volume expansion, with per-symbol coverage diagnostics and CSV export.
 - **Portfolio Review:** holdings CSV/XLSX import, validation, allocation, cost basis, unrealised P&L and historical risk diagnostics.
 - **Transaction Ledger:** optional transaction-level CSV import, FIFO realised P&L, open-lot cost basis, dividend income, cash balance, latest-price valuation and XIRR when complete inputs are available.
 
@@ -18,6 +19,7 @@ The application is deployed through **Streamlit Community Cloud** from the repos
 
 - Market prices and financial statements currently use third-party Yahoo Finance data; they are not an exchange-authorised real-time feed or verified exchange filing service.
 - The transaction ledger is session-scoped. It does not yet persist user records or connect to brokers.
+- Technical scanner output requires at least 200 valid daily observations per instrument; unavailable symbols are excluded and reported. Scanner rules are discovery filters, not recommendations or a backtested strategy.
 - Ledger accounting uses FIFO. Buy fees/taxes are capitalised into lot cost; sell fees/taxes reduce proceeds. Dividends are retained as ledger cash.
 - XIRR uses dated external deposits/withdrawals and terminal portfolio value. It is not shown if valuation coverage or cash-flow inputs are incomplete.
 - Time-weighted return, tax-lot methods other than FIFO, corporate-action processing, broker reconciliation and performance attribution remain unfinished.
