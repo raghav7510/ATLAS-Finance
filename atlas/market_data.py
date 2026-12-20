@@ -111,3 +111,50 @@ class YahooFinanceProvider:
             notes="Third-party data. Not guaranteed real-time, complete, or licensed for redistribution.",
         )
         return PriceHistory(symbol=ticker, frame=clean, provenance=provenance)
+
+    def get_batch_history(
+        self, symbols: list[str], *, period: str = "5d", interval: str = "1d"
+    ) -> dict[str, PriceHistory]:
+        """Download and validate multiple symbols in one provider request."""
+        import yfinance as yf
+
+        tickers = list(dict.fromkeys(str(symbol).strip().upper() for symbol in symbols if str(symbol).strip()))
+        if not tickers:
+            return {}
+        try:
+            raw = yf.download(
+                tickers, period=period, interval=interval, group_by="ticker",
+                auto_adjust=False, actions=False, progress=False,
+                threads=True, timeout=25,
+            )
+        except Exception as exc:
+            raise MarketDataError(f"Yahoo Finance batch request failed: {exc}") from exc
+
+        results: dict[str, PriceHistory] = {}
+        retrieved = datetime.now(timezone.utc).isoformat()
+        for ticker in tickers:
+            try:
+                if isinstance(raw.columns, pd.MultiIndex):
+                    if (ticker, "Open") in raw.columns:
+                        frame = raw[ticker].copy()
+                    elif ("Open", ticker) in raw.columns:
+                        frame = raw.xs(ticker, axis=1, level=1).copy()
+                    else:
+                        continue
+                elif len(tickers) == 1:
+                    frame = raw.copy()
+                else:
+                    continue
+                clean = normalise_ohlcv(frame)
+            except (MarketDataError, KeyError, ValueError):
+                continue
+            provenance = DataProvenance(
+                provider=self.name,
+                retrieved_at=retrieved,
+                as_of=pd.Timestamp(clean.index[-1]).isoformat(),
+                data_status=self.status,
+                is_exchange_authorised=False,
+                notes="Third-party data; not guaranteed real-time, complete, or licensed for redistribution.",
+            )
+            results[ticker] = PriceHistory(ticker, clean, provenance)
+        return results
