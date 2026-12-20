@@ -115,48 +115,70 @@ class YahooFinanceProvider:
         return PriceHistory(symbol=ticker, frame=clean, provenance=provenance)
 
     def get_batch_history(
-        self, symbols: list[str], *, period: str = "5d", interval: str = "1d"
+        self, symbols: list[str], *, period: str = "5d", interval: str = "1d",
+        batch_size: int = 50,
     ) -> dict[str, PriceHistory]:
-        """Download and validate multiple symbols in one provider request."""
+        """Download symbols in bounded batches and validate each instrument.
+
+        Batching avoids oversized provider requests when the universe expands
+        beyond the original NIFTY 50. Unavailable symbols are omitted; callers
+        must compare requested and returned symbols before treating coverage as
+        complete.
+        """
         import yfinance as yf
 
-        tickers = list(dict.fromkeys(str(symbol).strip().upper() for symbol in symbols if str(symbol).strip()))
+        tickers = list(dict.fromkeys(
+            str(symbol).strip().upper() for symbol in symbols if str(symbol).strip()
+        ))
         if not tickers:
             return {}
-        try:
-            raw = yf.download(
-                tickers, period=period, interval=interval, group_by="ticker",
-                auto_adjust=False, actions=False, progress=False,
-                threads=True, timeout=25,
-            )
-        except Exception as exc:
-            raise MarketDataError(f"Yahoo Finance batch request failed: {exc}") from exc
+        if not isinstance(batch_size, int) or isinstance(batch_size, bool) or batch_size < 1:
+            raise ValueError("batch_size must be a positive integer.")
 
         results: dict[str, PriceHistory] = {}
         retrieved = datetime.now(timezone.utc).isoformat()
-        for ticker in tickers:
+        for offset in range(0, len(tickers), batch_size):
+            chunk = tickers[offset:offset + batch_size]
             try:
-                if isinstance(raw.columns, pd.MultiIndex):
-                    if (ticker, "Open") in raw.columns:
-                        frame = raw[ticker].copy()
-                    elif ("Open", ticker) in raw.columns:
-                        frame = raw.xs(ticker, axis=1, level=1).copy()
+                raw = yf.download(
+                    chunk, period=period, interval=interval, group_by="ticker",
+                    auto_adjust=False, actions=False, progress=False,
+                    threads=True, timeout=25,
+                )
+            except Exception as exc:
+                # A failed chunk must not prevent independent chunks from
+                # returning usable data. The caller can detect missing symbols.
+                continue
+
+            for ticker in chunk:
+                try:
+                    if isinstance(raw.columns, pd.MultiIndex):
+                        if (ticker, "Open") in raw.columns:
+                            frame = raw[ticker].copy()
+                        elif ("Open", ticker) in raw.columns:
+                            frame = raw.xs(ticker, axis=1, level=1).copy()
+                        else:
+                            continue
+                    elif len(chunk) == 1:
+                        frame = raw.copy()
                     else:
                         continue
-                elif len(tickers) == 1:
-                    frame = raw.copy()
-                else:
+                    clean = normalise_ohlcv(frame)
+                except (MarketDataError, KeyError, ValueError, AttributeError):
                     continue
-                clean = normalise_ohlcv(frame)
-            except (MarketDataError, KeyError, ValueError):
-                continue
-            provenance = DataProvenance(
-                provider=self.name,
-                retrieved_at=retrieved,
-                as_of=pd.Timestamp(clean.index[-1]).isoformat(),
-                data_status=self.status,
-                is_exchange_authorised=False,
-                notes="Third-party data; not guaranteed real-time, complete, or licensed for redistribution.",
-            )
-            results[ticker] = PriceHistory(ticker, clean, provenance)
+                results[ticker] = PriceHistory(
+                    symbol=ticker,
+                    frame=clean,
+                    provenance=DataProvenance(
+                        provider=self.name,
+                        retrieved_at=retrieved,
+                        as_of=pd.Timestamp(clean.index[-1]).isoformat(),
+                        data_status=self.status,
+                        is_exchange_authorised=False,
+                        notes=(
+                            "Third-party data; not guaranteed real-time, complete, "
+                            "or licensed for redistribution."
+                        ),
+                    ),
+                )
         return results
