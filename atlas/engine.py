@@ -105,10 +105,11 @@ def _portfolio_returns(known: pd.DataFrame, wide: pd.DataFrame) -> tuple[pd.Seri
     if known.empty:
         return pd.Series(dtype=float), 0.0
     symbols = known["symbol"].tolist()
-    prices = wide[symbols].ffill()
+    # Do not forward-fill prices for return estimation: a stale quote would
+    # become a synthetic zero return and bias volatility, VaR and drawdown.
+    prices = wide[symbols]
     returns = prices.pct_change(fill_method=None).replace([np.inf, -np.inf], np.nan)
-    # Use dates on which every matched holding has an observed return. Never turn
-    # missing observations into zero returns.
+    # Use dates on which every matched holding has an observed return.
     returns = returns.dropna(how="any")
     if returns.empty:
         return pd.Series(dtype=float), float(known["market_value"].sum())
