@@ -47,7 +47,17 @@ def test_rejects_wrong_constituent_count():
             source_frame(), snapshot_date="2026-12-01",
             source_url="https://example.com/nifty500.csv",
             retrieved_at="2026-12-02T10:00:00+05:30",
+            expected_count=500,
         )
+
+
+def test_observed_count_is_accepted_by_default():
+    result = normalise_constituent_snapshot(
+        source_frame(), snapshot_date="2026-12-01",
+        source_url="https://example.com/nifty500.csv",
+        retrieved_at="2026-12-02T10:00:00+05:30",
+    )
+    assert len(result) == 2
 
 
 def test_rejects_duplicate_symbols_case_insensitively():
