@@ -1,32 +1,36 @@
 # ATLAS Finance
 
-## Product roadmap
+ATLAS Finance is a Streamlit-based Indian-equity research and portfolio analytics workspace. It retains the existing Streamlit deployment entry point (`app.py`) and ATLAS visual identity.
 
-The current product direction and repository audit are documented in [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md). The approved baseline is NIFTY 500 coverage, hybrid data, delayed/end-of-day market data initially, and the existing Streamlit application architecture. The existing dark navy and blue ATLAS visual identity is retained.
+## Current workspaces
 
-ATLAS Finance is a Streamlit-hosted Indian equity research and portfolio intelligence workspace.
+- **Home:** indicative market terminal, NIFTY 500 universe when a validated snapshot is deployed, market breadth, constituent movers and sector summaries.
+- **Stock Intelligence:** price history, candlestick chart and technical indicators.
+- **Fundamental Intelligence:** third-party annual/quarterly financial statements, normalised metrics and ratio history. Figures are unverified third-party data and should be checked against company filings.
+- **Portfolio Review:** holdings CSV/XLSX import, validation, allocation, cost basis, unrealised P&L and historical risk diagnostics.
+- **Transaction Ledger:** optional transaction-level CSV import, FIFO realised P&L, open-lot cost basis, dividend income, cash balance, latest-price valuation and XIRR when complete inputs are available.
 
 ## Deployment
-The live application is deployed through **Streamlit Community Cloud** from the repository root using `app.py`. GitHub Pages is not used. Pushes to the configured branch should trigger Streamlit Cloud to rebuild the app.
 
-## Workspaces
-1. **Overview** — Indian market ticker, NIFTY 50 chart, index/large-cap/global market overview and portfolio snapshot.
-2. **Portfolio** — import CSV/XLSX holdings, validate rows, consolidate duplicate symbols, inspect allocation, market value, cost basis and unrealised P&L.
-3. **Intelligence** — concentration checks, portfolio construction flags, transparent heuristic score and prioritised review checklist.
+The application is deployed through **Streamlit Community Cloud** from the repository root using `app.py`. The project does not require a separate frontend or FastAPI service.
 
-## Market data
-Market widgets are embedded from TradingView and require internet access. Data timing and symbol availability depend on TradingView and exchange entitlements. ATLAS does not claim every quote is real-time.
+## Data and accounting limitations
 
-## Portfolio import
-Recognised column aliases include:
-- Symbol: Symbol, Ticker, Stock, Instrument, TradingSymbol
-- Quantity: Quantity, Qty, Shares, Units
-- Average cost: AverageCost, AvgCost, AveragePrice, AvgPrice, BuyPrice
-- Current price: CurrentPrice, LTP, LastPrice, MarketPrice, Price
-- Market value: MarketValue, CurrentValue, HoldingValue
-- Invested value: InvestedValue, CostValue, TotalCost
+- Market prices and financial statements currently use third-party Yahoo Finance data; they are not an exchange-authorised real-time feed or verified exchange filing service.
+- The transaction ledger is session-scoped. It does not yet persist user records or connect to brokers.
+- Ledger accounting uses FIFO. Buy fees/taxes are capitalised into lot cost; sell fees/taxes reduce proceeds. Dividends are retained as ledger cash.
+- XIRR uses dated external deposits/withdrawals and terminal portfolio value. It is not shown if valuation coverage or cash-flow inputs are incomplete.
+- Time-weighted return, tax-lot methods other than FIFO, corporate-action processing, broker reconciliation and performance attribution remain unfinished.
+- Historical portfolio risk calculated from current weights is a proxy, not transaction-based account performance.
+- Missing prices and financial inputs are not replaced with fabricated values.
 
-Uploads are processed within the Streamlit session. The current build does not persist holdings after the session ends, connect to a broker, or automatically refresh individual holding prices.
+ATLAS is a research and analytics project, not a SEBI-registered investment adviser or research analyst. Outputs are not personalised regulated investment advice.
 
-## Important limitations
-The portfolio intelligence score is an explainable heuristic based on concentration, holding count and cost-basis completeness. It is not a formal risk model, forecast, or personalised investment recommendation. Fundamental valuation, company news matching, earnings analysis, sector classification, transaction-ledger accounting and broker integrations remain future development items. ATLAS is not a SEBI-registered investment adviser or research analyst.
+## Development
+
+Install dependencies from `requirements.txt`, then run:
+
+    python -m pytest -q
+    streamlit run app.py
+
+The implementation plan and phase exit criteria are in [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md).
