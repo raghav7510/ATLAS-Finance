@@ -82,3 +82,39 @@ def test_zero_denominators_do_not_create_infinite_ratios():
     result = calculate_fundamental_metrics(data)
     assert result["debt_to_equity"].isna().all()
     assert result["roe_pct"].isna().all()
+
+
+
+def test_growth_and_cash_conversion_are_unavailable_for_non_positive_bases():
+    income, balance, cashflow = statements()
+    income.loc["Net Income", "2025-03-31"] = -5
+    income.loc["Net Income", "2026-03-31"] = 10
+    income.loc["Total Revenue", "2025-03-31"] = -100
+    data = make_statements("TEST", income, balance, cashflow)
+    result = calculate_fundamental_metrics(data)
+    latest = result.iloc[-1]
+    assert pd.isna(latest["revenue_growth_pct"])
+    assert pd.isna(latest["net_income_growth_pct"])
+    assert pd.isna(latest["cash_conversion"])
+    assert pd.isna(latest["fcf_to_net_income"])
+
+
+def test_total_debt_is_not_inferred_from_long_term_debt_alone():
+    income, balance, cashflow = statements()
+    balance = balance.drop(index=["Total Debt"])
+    balance.loc["Long Term Debt"] = [300, 320, 350]
+    data = make_statements("TEST", income, balance, cashflow)
+    result = calculate_fundamental_metrics(data)
+    assert result["total_debt"].isna().all()
+    assert result["debt_to_equity"].isna().all()
+
+
+def test_total_debt_can_be_built_from_both_debt_components():
+    income, balance, cashflow = statements()
+    balance = balance.drop(index=["Total Debt"])
+    balance.loc["Current Debt"] = [100, 110, 120]
+    balance.loc["Long Term Debt"] = [300, 320, 350]
+    data = make_statements("TEST", income, balance, cashflow)
+    result = calculate_fundamental_metrics(data)
+    assert result.iloc[-1]["total_debt"] == pytest.approx(470)
+    assert result.iloc[-1]["debt_to_equity"] == pytest.approx(470 / 1250)
