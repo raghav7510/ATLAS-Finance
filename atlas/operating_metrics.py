@@ -74,29 +74,32 @@ _MONTHS = {
 def _dates_in_quote(quote: str) -> set[pd.Timestamp]:
     """Extract unambiguous full dates; ignore month/day references without a year."""
     found: set[pd.Timestamp] = set()
-    for match in re.finditer(r"\b(20\d{2})-(0[1-9]|1[0-2])-([0-2]\d|3[01])\b", quote):
+    iso_pattern = r"(?<!\d)(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d)"
+    for match in re.finditer(iso_pattern, quote):
         try:
             found.add(pd.Timestamp(match.group(0)))
         except ValueError:
-            pass
-    month_names = "|".join(sorted(_MONTHS, key=len, reverse=True))
+            continue
+    month_names = "|".join(re.escape(name) for name in sorted(_MONTHS, key=len, reverse=True))
     patterns = (
-        rf"\b(\d{{1,2}})\s+({month_names})[,]?\s+(20\d{{2}})\b",
-        rf"\b({month_names})\s+(\d{{1,2}})[,]?\s+(20\d{{2}})\b",
+        (rf"(?<!\w)(\d{{1,2}})\s+({month_names})[,]?\s+(20\d{{2}})(?!\d)", "day_first"),
+        (rf"(?<!\w)({month_names})\s+(\d{{1,2}})[,]?\s+(20\d{{2}})(?!\d)", "month_first"),
     )
-    for pattern in patterns:
+    for pattern, order in patterns:
         for match in re.finditer(pattern, quote, flags=re.IGNORECASE):
-            parts = match.groups()
-            if pattern == patterns[0]:
-                day, month, year = int(parts[0]), _MONTHS[parts[1].lower()], int(parts[2])
+            first, second, year_text = match.groups()
+            if order == "day_first":
+                day, month_name = int(first), second.lower()
             else:
-                month, day, year = _MONTHS[parts[0].lower()], int(parts[1]), int(parts[2])
+                month_name, day = first.lower(), int(second)
+            month = _MONTHS.get(month_name)
+            if month is None:
+                continue
             try:
-                found.add(pd.Timestamp(year=year, month=month, day=day))
+                found.add(pd.Timestamp(year=int(year_text), month=month, day=day))
             except ValueError:
-                pass
+                continue
     return found
-
 
 def comparable_observations(observations: pd.DataFrame) -> pd.DataFrame:
     """Return only cross-company rows with fully specified, matching dimensions and period.
@@ -109,23 +112,40 @@ def comparable_observations(observations: pd.DataFrame) -> pd.DataFrame:
         raise TypeError("observations must be a DataFrame.")
     if observations.empty:
         return observations.copy()
-    dimensions = [
-        "Metric", "Unit", "Period end", "Frequency", "Scope", "Basis",
-        "Book", "Loan base", "Asset base",
-    ]
+    # Compare only dimensions meaningful for each metric. Irrelevant blank
+    # dimensions must not suppress a valid peer comparison.
+    metric_dimensions = {
+        "gnpa_ratio": ["Frequency", "Scope", "Basis", "Book", "Loan base"],
+        "nnpa_ratio": ["Frequency", "Scope", "Basis", "Book", "Loan base"],
+        "pcr": ["Frequency", "Scope", "Basis", "Book", "Loan base"],
+        "net_interest_margin": ["Frequency", "Scope", "Basis", "Asset base"],
+        "credit_cost": ["Frequency", "Scope", "Basis", "Loan base"],
+        "crar": ["Frequency", "Scope", "Basis"],
+        "tier1_ratio": ["Frequency", "Scope", "Basis"],
+        "tier2_ratio": ["Frequency", "Scope", "Basis"],
+        "cet1_ratio": ["Frequency", "Scope", "Basis"],
+        "aum": ["Frequency", "Scope", "Basis"],
+        "average_interest_earning_assets": ["Frequency", "Scope", "Basis"],
+    }
     data = observations.copy()
-    for column in dimensions:
-        data = data.loc[data[column].notna()]
-        data = data.loc[~data[column].astype(str).str.strip().str.lower().isin(
-            {"", "unspecified", "unknown", "unstated", "none", "nan"}
-        )]
-    if data.empty:
-        return data
-    counts = data.groupby(dimensions, dropna=False)["Symbol"].transform("nunique")
-    return data.loc[counts >= 2].sort_values(
+    comparable_parts = []
+    unknown = {"", "unspecified", "unknown", "unstated", "none", "nan"}
+    for metric, relevant in metric_dimensions.items():
+        subset = data.loc[data["Metric"] == metric].copy()
+        required = ["Unit", "Period end", *relevant]
+        for column in required:
+            subset = subset.loc[subset[column].notna()]
+            subset = subset.loc[~subset[column].astype(str).str.strip().str.lower().isin(unknown)]
+        if subset.empty:
+            continue
+        group_columns = ["Metric", *required]
+        counts = subset.groupby(group_columns, dropna=False)["Symbol"].transform("nunique")
+        comparable_parts.append(subset.loc[counts >= 2])
+    if not comparable_parts:
+        return data.iloc[0:0].copy()
+    return pd.concat(comparable_parts, ignore_index=True).sort_values(
         ["Metric", "Period end", "Symbol"]
     ).reset_index(drop=True)
-
 
 
 def normalise_operating_metrics(
@@ -150,7 +170,7 @@ def normalise_operating_metrics(
     if not isinstance(metrics, list):
         raise OperatingMetricError("Payload data.metrics must be a list.")
     accepted, rejected = [], []
-    cached_at = data.get("cached_at") or data.get("_envelope_cached_at")
+    cached_at = data.get("_envelope_cached_at") or data.get("cached_at")
     for item in metrics:
         reason = None
         if not isinstance(item, Mapping):
