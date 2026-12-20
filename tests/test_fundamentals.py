@@ -118,3 +118,49 @@ def test_total_debt_can_be_built_from_both_debt_components():
     result = calculate_fundamental_metrics(data)
     assert result.iloc[-1]["total_debt"] == pytest.approx(470)
     assert result.iloc[-1]["debt_to_equity"] == pytest.approx(470 / 1250)
+
+
+
+def test_yahoo_provider_uses_quarterly_statement_properties(monkeypatch):
+    import yfinance
+
+    income, balance, cashflow = statements()
+    calls = []
+
+    class FakeTicker:
+        financials = pd.DataFrame()
+        balance_sheet = pd.DataFrame()
+        cashflow = pd.DataFrame()
+        quarterly_financials = income
+        quarterly_balance_sheet = balance
+        quarterly_cashflow = cashflow
+
+    def fake_ticker(symbol):
+        calls.append(symbol)
+        return FakeTicker()
+
+    monkeypatch.setattr(yfinance, "Ticker", fake_ticker)
+    from atlas.fundamentals import YahooFundamentalsProvider
+
+    result = YahooFundamentalsProvider().get_statements("TEST.NS", frequency="quarterly")
+    assert calls == ["TEST.NS"]
+    assert result.provider == "yfinance"
+    assert result.data_status == "third_party_unverified"
+    assert not result.income.empty
+    assert not result.balance.empty
+    assert not result.cashflow.empty
+
+
+def test_yahoo_provider_rejects_missing_income_statement(monkeypatch):
+    import yfinance
+
+    class FakeTicker:
+        financials = pd.DataFrame()
+        balance_sheet = pd.DataFrame()
+        cashflow = pd.DataFrame()
+
+    monkeypatch.setattr(yfinance, "Ticker", lambda symbol: FakeTicker())
+    from atlas.fundamentals import YahooFundamentalsProvider
+
+    with pytest.raises(FundamentalsError, match="No annual income statement"):
+        YahooFundamentalsProvider().get_statements("TEST.NS", frequency="annual")
