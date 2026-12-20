@@ -45,6 +45,8 @@ def test_missing_price_history_does_not_fabricate_full_portfolio_pnl():
     result = portfolio_metrics(holdings, make_demo_prices())
     assert result["price_coverage_pct"] == pytest.approx(50.0)
     assert result["unmatched_symbols"] == ["UNKNOWN"]
+    assert np.isnan(result["market_value"])
+    assert result["matched_market_value"] > 0
     assert np.isnan(result["pnl"])
     assert np.isnan(result["return_pct"])
 
