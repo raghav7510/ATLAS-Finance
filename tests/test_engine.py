@@ -37,6 +37,7 @@ def test_portfolio_metrics_are_finite_and_report_full_coverage():
     assert result["pnl"] == pytest.approx(result["market_value"] - result["cost_basis"])
     assert result["largest_weight"] > 0
     assert len(result["equity_curve"]) > 100
+    assert result["equity_curve"]["value"].iloc[-1] == pytest.approx(result["market_value"])
 
 
 def test_missing_price_history_does_not_fabricate_full_portfolio_pnl():
