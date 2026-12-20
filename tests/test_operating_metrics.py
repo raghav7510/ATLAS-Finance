@@ -168,3 +168,46 @@ def test_reads_freshness_metadata_from_provider_response_envelope():
     p["stale"] = True
     with pytest.raises(OperatingMetricError, match="stale"):
         normalise_operating_metrics(p, "HDFCBANK", "bank")
+
+
+def test_quarantines_observation_when_full_source_quote_date_conflicts():
+    p = payload()
+    p["data"]["metrics"][1]["source_quote"] = (
+        "For the quarter ended September 30, 2025, net interest margin was 3.16%."
+    )
+    accepted, rejected = normalise_operating_metrics(p, "HDFCBANK", "bank")
+    assert "net_interest_margin" not in set(accepted["Metric"])
+    mismatch = rejected.loc[rejected["Reason"].str.contains("conflicts with full date")]
+    assert len(mismatch) == 1
+    assert "2025-09-30" in mismatch.iloc[0]["Reason"]
+
+
+def test_date_parser_accepts_matching_iso_and_named_dates():
+    p = payload()
+    p["data"]["metrics"][1]["source_quote"] = (
+        "NIM for quarter ended 2026-09-30 was 3.4%; compared with 30 September 2025."
+    )
+    accepted, rejected = normalise_operating_metrics(p, "HDFCBANK", "bank")
+    assert "net_interest_margin" in set(accepted["Metric"])
+    assert not rejected["Reason"].str.contains("date", case=False).any()
+
+
+def test_comparable_observations_requires_exact_period_and_known_dimensions():
+    from atlas.operating_metrics import comparable_observations
+
+    p1 = payload()
+    p1["data"]["metrics"] = [p1["data"]["metrics"][0]]
+    a, _ = normalise_operating_metrics(p1, "HDFCBANK", "bank")
+    p2 = payload()
+    p2["data"]["metrics"] = [dict(p2["data"]["metrics"][0], metric_id="m6")]
+    b, _ = normalise_operating_metrics(p2, "ICICIBANK", "bank")
+    combined = pd.concat([a, b], ignore_index=True)
+    result = comparable_observations(combined)
+    assert set(result["Symbol"]) == {"HDFCBANK", "ICICIBANK"}
+
+    combined.loc[combined["Symbol"] == "ICICIBANK", "Scope"] = "consolidated"
+    assert comparable_observations(combined).empty
+
+    combined.loc[combined["Symbol"] == "ICICIBANK", "Scope"] = "standalone"
+    combined.loc[combined["Symbol"] == "ICICIBANK", "Period end"] = pd.Timestamp("2025-09-30")
+    assert comparable_observations(combined).empty
