@@ -106,6 +106,7 @@ def test_filters_require_present_metrics_and_apply_multiple_rules():
         "ROE %": [18, 25, 30],
         "Debt / equity": [0.5, 0.2, 0.1],
         "Free cash flow": [100, 20, 30],
+        "Screening group": ["non_financial", "non_financial", "non_financial"],
     })
     filtered = filter_fundamental_results(
         frame, min_revenue_growth=10, min_roe=15,
@@ -126,3 +127,45 @@ def test_empty_scan_returns_stable_schemas():
     assert results.empty
     assert "Symbol" in results.columns
     assert diagnostics.empty
+
+
+
+def test_scan_attaches_sector_metadata_and_screening_group():
+    provider = FakeProvider()
+    results, _ = run_fundamental_scan(
+        {"BANK": "BANK.NS", "INDUSTRIAL": "IND.NS"},
+        provider=provider,
+        company_metadata={
+            "BANK": {"Sector": "Financial Services", "Industry": "Private Sector Bank"},
+            "INDUSTRIAL": {"Sector": "Industrials", "Industry": "Industrial Machinery"},
+        },
+    )
+    grouped = results.set_index("Symbol")["Screening group"].to_dict()
+    assert grouped == {"BANK": "bank", "INDUSTRIAL": "non_financial"}
+
+
+def test_generic_ebitda_filter_excludes_financial_companies():
+    frame = pd.DataFrame({
+        "EBITDA margin %": [25.0, np.nan],
+        "Screening group": ["non_financial", "bank"],
+    })
+    filtered = filter_fundamental_results(frame, min_ebitda_margin=10)
+    assert filtered["Screening group"].tolist() == ["non_financial"]
+
+
+def test_positive_fcf_filter_excludes_financial_companies_even_if_value_present():
+    frame = pd.DataFrame({
+        "Free cash flow": [100.0, 500.0],
+        "Screening group": ["non_financial", "nbfc"],
+    })
+    filtered = filter_fundamental_results(frame, require_positive_fcf=True)
+    assert filtered["Screening group"].tolist() == ["non_financial"]
+
+
+def test_growth_filter_can_be_applied_to_financial_companies():
+    frame = pd.DataFrame({
+        "Revenue growth %": [12.0, 18.0],
+        "Screening group": ["bank", "nbfc"],
+    })
+    filtered = filter_fundamental_results(frame, min_revenue_growth=10)
+    assert len(filtered) == 2
