@@ -30,7 +30,7 @@ def test_normalises_source_columns_and_preserves_provenance():
     result = normalise()
     assert result.symbol.tolist() == ["ALPHA", "BETA"]
     assert result.company_name.tolist() == ["Alpha Limited", "Beta Limited"]
-    assert result.isin.tolist() == ["INE000A01011", "INE000B01012"]
+    assert result["isin"].tolist() == ["INE000A01011", "INE000B01012"]
     assert result.index_code.eq("NIFTY500").all()
     assert result.source_url.eq("https://example.com/nifty500.csv").all()
     assert result.retrieved_at.dt.tz is not None
