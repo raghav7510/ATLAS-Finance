@@ -7,6 +7,7 @@ import streamlit as st
 
 from atlas.market_data import MarketDataError, YahooFinanceProvider
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
+from atlas.market_analytics import market_breadth, sector_performance
 
 st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
 
@@ -364,12 +365,12 @@ if page=="Home":
         tab1,tab2,tab3,tab4=st.tabs(["Market breadth","Constituent table","Leaders & laggards","Sector overview"])
         with tab1:
             valid=usable.dropna(subset=["Change %"])
-            if not valid.empty:
-                adv=int((valid["Change %"]>0).sum()); dec=int((valid["Change %"]<0).sum()); unchanged=int((valid["Change %"]==0).sum())
+            breadth_counts=market_breadth(quotes)
+            if breadth_counts["observed"]:
                 b1,b2,b3=st.columns(3)
-                with b1: metric("ADVANCING",str(adv),"Positive daily change")
-                with b2: metric("DECLINING",str(dec),"Negative daily change")
-                with b3: metric("UNCHANGED",str(unchanged),"No daily change")
+                with b1: metric("ADVANCING",str(breadth_counts["advancing"]),"Positive daily change")
+                with b2: metric("DECLINING",str(breadth_counts["declining"]),"Negative daily change")
+                with b3: metric("UNCHANGED",str(breadth_counts["unchanged"]),"No daily change")
                 breadth=valid.sort_values("Change %")
                 fig=px.bar(breadth,x="Change %",y="Instrument",orientation="h",color="Change %",color_continuous_scale=["#d97780","#52627b","#36b995"])
                 fig.update_layout(template="plotly_dark",paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",height=900,margin=dict(l=8,r=8,t=15,b=10),coloraxis_showscale=False,xaxis_title="Daily change (%)",yaxis_title=None)
@@ -392,18 +393,11 @@ if page=="Home":
                     panel_close()
             else: st.info("No constituent change data available.")
         with tab4:
-            sector_data=usable.dropna(subset=["Change %"]).copy()
-            sector_data=sector_data[sector_data["Sector"].ne("Unclassified")]
-            if not sector_data.empty:
-                sector_summary=sector_data.groupby("Sector",as_index=False).agg(
-                    Constituents=("Instrument","count"),
-                    Median_change_pct=("Change %","median"),
-                    Advancing=("Change %",lambda values:int((values>0).sum())),
-                    Declining=("Change %",lambda values:int((values<0).sum())),
-                ).sort_values("Median_change_pct",ascending=False)
+            sector_summary=sector_performance(quotes)
+            if not sector_summary.empty:
                 st.caption("Sector movement is the median constituent percentage change within each source-provided industry label. It is not a market-cap-weighted sector index return.")
                 st.dataframe(
-                    sector_summary.style.format({"Median_change_pct":"{:+.2f}%"}),
+                    sector_summary.style.format({"Median change (%)":"{:+.2f}%"}),
                     use_container_width=True,hide_index=True,
                 )
             else:
