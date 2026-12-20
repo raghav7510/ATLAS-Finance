@@ -17,25 +17,26 @@ class FinancialSectorError(ValueError):
     """Raised when sector-specific financial inputs are not interpretable."""
 
 
+COMMON_INPUTS = ("Symbol", "source_reference", "statement_scope", "currency", "unit_scale", "period_type")
 BANK_INPUTS = (
-    "period_end", "net_interest_income", "average_interest_earning_assets",
+    *COMMON_INPUTS, "period_end", "net_interest_income", "average_interest_earning_assets",
     "net_income", "average_total_assets", "average_equity",
     "gross_npa", "gross_advances", "net_npa", "net_advances",
     "npa_provisions", "capital_adequacy_pct",
 )
 NBFC_INPUTS = (
-    "period_end", "net_interest_income", "average_interest_earning_assets",
+    *COMMON_INPUTS, "period_end", "net_interest_income", "average_interest_earning_assets",
     "net_income", "average_total_assets", "average_equity",
     "gross_npa", "gross_advances", "net_npa", "net_advances",
     "npa_provisions", "loan_impairment_charge", "average_gross_advances",
     "capital_adequacy_pct",
 )
 BANK_OUTPUTS = (
-    "period_end", "nim_pct", "roa_pct", "roe_pct", "gnpa_pct",
+    *COMMON_INPUTS, "period_end", "nim_pct", "roa_pct", "roe_pct", "gnpa_pct",
     "nnpa_pct", "provision_coverage_pct", "capital_adequacy_pct",
 )
 NBFC_OUTPUTS = (
-    "period_end", "nim_pct", "roa_pct", "roe_pct", "gnpa_pct",
+    *COMMON_INPUTS, "period_end", "nim_pct", "roa_pct", "roe_pct", "gnpa_pct",
     "nnpa_pct", "provision_coverage_pct", "credit_cost_pct",
     "capital_adequacy_pct",
 )
@@ -61,17 +62,31 @@ def _ratio(numerator: pd.Series, denominator: pd.Series) -> pd.Series:
 def _validate_input(frame: pd.DataFrame, required: tuple[str, ...]) -> pd.DataFrame:
     if not isinstance(frame, pd.DataFrame) or frame.empty:
         raise FinancialSectorError("A non-empty filing-sourced DataFrame is required.")
-    if "period_end" not in frame.columns:
-        raise FinancialSectorError("period_end is required.")
+    missing = [column for column in required if column not in frame.columns]
+    if missing:
+        raise FinancialSectorError(f"Required filing fields are missing: {', '.join(missing)}.")
     data = frame.copy()
+    for column in ("Symbol", "source_reference", "statement_scope", "currency", "period_type"):
+        data[column] = data[column].astype("string").str.strip()
+        if data[column].isna().any() or data[column].eq("").any():
+            raise FinancialSectorError(f"{column} must be populated for every row.")
+    if not data["statement_scope"].str.lower().isin({"consolidated", "standalone"}).all():
+        raise FinancialSectorError("statement_scope must be consolidated or standalone.")
+    if not data["period_type"].str.lower().isin({"annual", "quarterly"}).all():
+        raise FinancialSectorError("period_type must be annual or quarterly.")
     data["period_end"] = pd.to_datetime(data["period_end"], errors="coerce")
     if data["period_end"].isna().any():
         raise FinancialSectorError("period_end contains an invalid date.")
-    if data["period_end"].duplicated().any():
-        raise FinancialSectorError("Duplicate reporting periods are not allowed.")
-    numeric = tuple(c for c in required if c != "period_end")
-    data = _numeric(data, numeric)
-    return data.sort_values("period_end").reset_index(drop=True)
+    data = _numeric(data, ("unit_scale",) + tuple(c for c in required if c not in COMMON_INPUTS and c != "period_end"))
+    if data["unit_scale"].isna().any() or (data["unit_scale"] <= 0).any():
+        raise FinancialSectorError("unit_scale must be a positive number.")
+    if data.duplicated(["Symbol", "period_end"]).any():
+        raise FinancialSectorError("Duplicate reporting periods for a symbol are not allowed.")
+    for symbol, rows in data.groupby("Symbol", dropna=False):
+        for field in ("statement_scope", "currency", "unit_scale", "period_type"):
+            if rows[field].nunique(dropna=False) != 1:
+                raise FinancialSectorError(f"{symbol} mixes {field} values across periods.")
+    return data.sort_values(["Symbol", "period_end"]).reset_index(drop=True)
 
 
 def _validate_nonnegative(data: pd.DataFrame, columns: tuple[str, ...]) -> None:
@@ -82,7 +97,7 @@ def _validate_nonnegative(data: pd.DataFrame, columns: tuple[str, ...]) -> None:
 
 
 def _base_metrics(data: pd.DataFrame) -> pd.DataFrame:
-    out = pd.DataFrame({"period_end": data["period_end"]})
+    out = data[list(COMMON_INPUTS) + ["period_end"]].copy()
     out["nim_pct"] = _ratio(
         data["net_interest_income"], data["average_interest_earning_assets"]
     )
@@ -101,7 +116,7 @@ def calculate_bank_metrics(frame: pd.DataFrame) -> pd.DataFrame:
     accepted as a reported percentage and is not recalculated.
     """
     data = _validate_input(frame, BANK_INPUTS)
-    _validate_nonnegative(data, tuple(c for c in BANK_INPUTS if c not in {"period_end", "net_interest_income"}))
+    _validate_nonnegative(data, tuple(c for c in BANK_INPUTS if c not in COMMON_INPUTS and c not in {"period_end", "net_interest_income"}))
     out = _base_metrics(data)
     out["capital_adequacy_pct"] = data["capital_adequacy_pct"]
     return out[list(BANK_OUTPUTS)]
@@ -116,7 +131,7 @@ def calculate_nbfc_metrics(frame: pd.DataFrame) -> pd.DataFrame:
     data = _validate_input(frame, NBFC_INPUTS)
     _validate_nonnegative(
         data,
-        tuple(c for c in NBFC_INPUTS if c not in {"period_end", "net_interest_income"}),
+        tuple(c for c in NBFC_INPUTS if c not in COMMON_INPUTS and c not in {"period_end", "net_interest_income"}),
     )
     out = _base_metrics(data)
     out["credit_cost_pct"] = _ratio(
