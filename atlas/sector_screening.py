@@ -55,7 +55,7 @@ def classify_company(sector: object = None, industry: object = None) -> str:
         return "bank"
     if any(term in compact for term in FINANCIAL_TERMS):
         return "other_financial"
-    if text:
+    if compact.strip():
         return "non_financial"
     return "unclassified"
 
