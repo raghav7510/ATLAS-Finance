@@ -140,3 +140,36 @@ def make_statements(symbol: str, income: pd.DataFrame, balance: pd.DataFrame,
         provider=provider,
         retrieved_at=datetime.now(timezone.utc).isoformat(),
     )
+
+
+class YahooFundamentalsProvider:
+    """Third-party statement adapter. Not an exchange filing or audited feed."""
+
+    name = "yfinance"
+    status = "third_party_unverified"
+
+    def get_statements(self, symbol: str, frequency: str = "annual") -> FinancialStatements:
+        import yfinance as yf
+
+        ticker_symbol = str(symbol).strip().upper()
+        if not ticker_symbol:
+            raise FundamentalsError("A company symbol is required.")
+        if frequency not in {"annual", "quarterly"}:
+            raise ValueError("frequency must be 'annual' or 'quarterly'.")
+        try:
+            ticker = yf.Ticker(ticker_symbol)
+            prefix = "" if frequency == "annual" else "quarterly_"
+            income = getattr(ticker, prefix + "financials")
+            balance = getattr(ticker, prefix + "balance_sheet")
+            cashflow = getattr(ticker, prefix + "cashflow")
+        except Exception as exc:
+            raise FundamentalsError(
+                f"Third-party financial statements could not be retrieved for {ticker_symbol}: {exc}"
+            ) from exc
+        if not isinstance(income, pd.DataFrame) or income.empty:
+            raise FundamentalsError(
+                f"No {frequency} income statement was returned for {ticker_symbol}."
+            )
+        return make_statements(
+            ticker_symbol, income, balance, cashflow, provider=self.name
+        )
