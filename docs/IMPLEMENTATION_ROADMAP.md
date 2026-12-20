@@ -325,7 +325,14 @@ Implemented in the existing Streamlit Portfolio Review workspace:
 - UI includes explicit revenue growth, net-profit growth, EBITDA margin, ROE, debt/equity and positive-FCF filters, plus CSV export.
 - Yahoo Finance remains a third-party, unverified statement source. Sector-specific financial screening, valuation filters and composite scoring are not included.
 
-**Still open:** valuation filters, liquidity/volume-quality checks, earnings/event scanners, saved scans and reproducibility against historical data snapshots.
+**Cross-sector validation — initial sample completed**
+- Reviewed FY2025-26 consolidated BSE-XBRL-derived data for Reliance Industries, Infosys, Hindustan Unilever, HDFC Bank and Cholamandalam Investment & Finance.
+- Confirmed that banks/NBFCs require different metric applicability: their top line is total income and generic EBITDA/debt/equity/cash-flow filters are not cross-sector comparable.
+- Identified a demerger-related comparability warning in Hindustan Unilever's FY26 growth series; positive prior-period bases alone do not guarantee like-for-like growth.
+- Validation findings and source filing links are recorded in `docs/FUNDAMENTAL_SCREENER_VALIDATION.md`.
+- This is a methodology cross-check, not a numerical parity test against captured Yahoo Finance payloads. Full NIFTY 500 and provider parity remain unvalidated.
+
+**Still open:** sector-aware metric applicability in the UI and engine, statement-scope/unit contracts, Yahoo-versus-filing numerical parity, valuation filters, liquidity/volume-quality checks, earnings/event scanners, saved scans and reproducibility against historical data snapshots.
 
 **Scope**
 - Fundamental filters.
