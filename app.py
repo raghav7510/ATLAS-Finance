@@ -13,6 +13,7 @@ from atlas.technical import calculate_indicators
 from atlas.fundamentals import FundamentalsError, YahooFundamentalsProvider, calculate_fundamental_metrics
 from atlas.fundamental_scanner import run_fundamental_scan, filter_fundamental_results, MAX_COMPANIES_PER_RUN
 from atlas.sector_screening import applicable_metrics
+from atlas.financial_sector import calculate_bank_metrics, calculate_nbfc_metrics, filter_banks, filter_nbfcs, FinancialSectorError
 from atlas.ledger import LedgerError, portfolio_valuation, process_ledger, xirr
 from atlas.scanner import scan_technical_universe
 
@@ -885,7 +886,7 @@ elif page=="Fundamental Screener":
                             group for group in set(group_results["Screening group"])
                             if (
                                 (not use_ebitda or "EBITDA margin %" in applicable_metrics(group))
-                                and (not use_debt or "Debt / equity" in __import__("atlas.sector_screening",fromlist=["applicable_metrics"]).applicable_metrics(group))
+                                and (not use_debt or "Debt / equity" in applicable_metrics(group))
                                 and (not positive_fcf or "Positive free cash flow" in __import__("atlas.sector_screening",fromlist=["applicable_metrics"]).applicable_metrics(group))
                             )
                         }
@@ -907,7 +908,7 @@ elif page=="Fundamental Screener":
                 - Growth uses adjacent returned periods and is only calculated when the prior-period base is positive. Quarterly growth is sequential, not year-on-year.
                 - EBITDA margin, net margin, ROE and debt/equity are shown only when the required reported inputs exist. ROE uses period-end equity, not average equity.
                 - Cash conversion and FCF/net income require positive net income. FCF may be calculated as operating cash flow less absolute capital expenditure when reported FCF is absent.
-                - Generic debt, cash-flow and profitability ratios are not directly comparable across banks, insurers, NBFCs and industrial companies. Sector-specific screening is not included in this release.
+                - Generic debt, cash-flow and profitability ratios are not directly comparable across banks, insurers, NBFCs and industrial companies. Dedicated bank/NBFC filing-input analysis is available below; insurers remain on conservative growth/ROE filters only.
                 - Yahoo Finance statement availability, units, consolidation basis and reporting-period coverage can vary. Verify shortlisted figures against company filings.
                 - No composite score, valuation multiple, recommendation, peer ranking or historical backtest is produced.
                 """)
@@ -916,6 +917,103 @@ elif page=="Fundamental Screener":
     else:
         st.info("No eligible instruments are available in the current universe snapshot.")
 
+    st.divider()
+    st.subheader("Dedicated bank and NBFC analysis")
+    st.caption("Upload a filing-sourced CSV using the ATLAS template. Yahoo generic statements do not provide a reliable, consistent regulatory data contract for NIM, GNPA, NNPA, provision coverage or capital adequacy.")
+    sector_template_columns = [
+        "Symbol", "source_reference", "statement_scope", "currency", "unit_scale",
+        "period_type", "period_end", "net_interest_income",
+        "average_interest_earning_assets", "net_income", "average_total_assets",
+        "average_equity", "gross_npa", "gross_advances", "net_npa",
+        "net_advances", "npa_provisions", "capital_adequacy_pct",
+        "loan_impairment_charge", "average_gross_advances",
+    ]
+    sector_template = pd.DataFrame(columns=sector_template_columns)
+    st.download_button(
+        "Download bank / NBFC filing-input template",
+        sector_template.to_csv(index=False).encode("utf-8"),
+        "atlas-financial-sector-template.csv", "text/csv",
+        key="atlas_sector_template",
+    )
+    sector_type = st.radio(
+        "Financial institution type", ["Bank", "Lending NBFC"],
+        horizontal=True, key="atlas_sector_type",
+    )
+    sector_upload = st.file_uploader(
+        "Upload standardised filing metrics CSV",
+        type=["csv"], key="atlas_sector_metrics_upload",
+    )
+    if sector_upload is not None:
+        try:
+            sector_raw = pd.read_csv(sector_upload)
+            st.caption(f"Loaded {len(sector_raw)} rows. Each row must represent one company and one reporting period.")
+            if st.button("Calculate sector-specific metrics", type="primary", key="atlas_sector_calculate"):
+                try:
+                    sector_metrics = (
+                        calculate_bank_metrics(sector_raw)
+                        if sector_type == "Bank"
+                        else calculate_nbfc_metrics(sector_raw)
+                    )
+                    st.session_state.atlas_sector_metrics = sector_metrics
+                    st.session_state.atlas_sector_metrics_type = sector_type
+                    st.session_state.atlas_sector_metrics_error = ""
+                except (FinancialSectorError, ValueError, TypeError) as exc:
+                    st.session_state.atlas_sector_metrics_error = str(exc)
+            if st.session_state.get("atlas_sector_metrics_error"):
+                st.error(st.session_state.atlas_sector_metrics_error)
+        except (ValueError, UnicodeDecodeError, pd.errors.ParserError) as exc:
+            st.error(f"Could not read sector metrics CSV: {exc}")
+    saved_sector = st.session_state.get("atlas_sector_metrics")
+    if isinstance(saved_sector, pd.DataFrame) and not saved_sector.empty:
+        saved_type = st.session_state.get("atlas_sector_metrics_type", "")
+        if saved_type == sector_type:
+            st.caption("Filing-source and scope fields are retained with every calculated row. Ratios use supplied average balances; quarterly credit cost is not annualised.")
+            st.dataframe(saved_sector, use_container_width=True, hide_index=True)
+            if sector_type == "Bank":
+                x1, x2, x3 = st.columns(3)
+                with x1:
+                    min_nim = st.number_input("Minimum NIM %", value=2.5, step=0.1, key="atlas_bank_min_nim")
+                    min_roa = st.number_input("Minimum ROA %", value=0.8, step=0.1, key="atlas_bank_min_roa")
+                with x2:
+                    max_gnpa = st.number_input("Maximum GNPA %", value=3.0, step=0.25, key="atlas_bank_max_gnpa")
+                    max_nnpa = st.number_input("Maximum NNPA %", value=1.0, step=0.1, key="atlas_bank_max_nnpa")
+                with x3:
+                    min_pcr = st.number_input("Minimum provision coverage %", value=70.0, step=5.0, key="atlas_bank_min_pcr")
+                    min_capital = st.number_input("Minimum capital adequacy %", value=12.0, step=0.5, key="atlas_bank_min_capital")
+                bank_pass = filter_banks(
+                    saved_sector, min_nim_pct=min_nim, min_roa_pct=min_roa,
+                    max_gnpa_pct=max_gnpa, max_nnpa_pct=max_nnpa,
+                    min_provision_coverage_pct=min_pcr,
+                    min_capital_adequacy_pct=min_capital,
+                )
+                st.subheader(f"Bank screen · {len(bank_pass)} pass all active thresholds")
+                st.dataframe(bank_pass, use_container_width=True, hide_index=True)
+            else:
+                x1, x2, x3 = st.columns(3)
+                with x1:
+                    min_nim = st.number_input("Minimum NIM %", value=5.0, step=0.25, key="atlas_nbfc_min_nim")
+                    min_roa = st.number_input("Minimum ROA %", value=2.0, step=0.1, key="atlas_nbfc_min_roa")
+                with x2:
+                    max_gnpa = st.number_input("Maximum GNPA %", value=3.0, step=0.25, key="atlas_nbfc_max_gnpa")
+                    max_nnpa = st.number_input("Maximum NNPA %", value=1.0, step=0.1, key="atlas_nbfc_max_nnpa")
+                with x3:
+                    max_credit_cost = st.number_input("Maximum credit cost %", value=1.5, step=0.1, key="atlas_nbfc_max_credit_cost")
+                    min_pcr = st.number_input("Minimum provision coverage %", value=70.0, step=5.0, key="atlas_nbfc_min_pcr")
+                nbfc_pass = filter_nbfcs(
+                    saved_sector, min_nim_pct=min_nim, min_roa_pct=min_roa,
+                    max_gnpa_pct=max_gnpa, max_nnpa_pct=max_nnpa,
+                    max_credit_cost_pct=max_credit_cost,
+                    min_provision_coverage_pct=min_pcr,
+                )
+                st.subheader(f"NBFC screen · {len(nbfc_pass)} pass all active thresholds")
+                st.dataframe(nbfc_pass, use_container_width=True, hide_index=True)
+            st.download_button(
+                "Export calculated sector metrics",
+                saved_sector.to_csv(index=False).encode("utf-8"),
+                "atlas-sector-metrics.csv", "text/csv",
+                key="atlas_sector_export",
+            )
+            st.caption("All inputs must use the same currency and scale within each company. The tool checks source reference, statement scope, currency, unit scale and reporting frequency consistency. It does not validate that the cited filing itself is authentic or correctly transcribed.")
 elif page=="Portfolio Review":
     hero("PORTFOLIO REVIEW / PRIVATE WORKSPACE","Your holdings. <em>Fully examined.</em>","Upload your broker holdings statement and run one analysis. ATLAS validates the file, calculates exposures and identifies the portfolio questions that deserve attention. No fabricated account values.")
     panel_open("PORTFOLIO INPUT","Analyse your holdings")
