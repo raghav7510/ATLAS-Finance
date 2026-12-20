@@ -47,7 +47,12 @@ def _payload_object(payload: Any) -> dict:
     data = payload.get("data")
     if not isinstance(data, Mapping):
         raise OperatingMetricError("Payload is missing its data object.")
-    return dict(data)
+    # DalalOS returns freshness/cache metadata at the response envelope,
+    # while some exports place it inside data. Preserve both forms.
+    result = dict(data)
+    result["_envelope_stale"] = payload.get("stale")
+    result["_envelope_cached_at"] = payload.get("cached_at")
+    return result
 
 
 def normalise_operating_metrics(
@@ -66,13 +71,13 @@ def normalise_operating_metrics(
     if not math.isfinite(float(min_confidence)) or not 0 <= float(min_confidence) <= 1:
         raise ValueError("min_confidence must be between 0 and 1.")
     data = _payload_object(payload)
-    if data.get("stale") is True:
+    if data.get("stale", data.get("_envelope_stale")) is True:
         raise OperatingMetricError("The source marks this payload stale; refresh it before ingestion.")
     metrics = data.get("metrics")
     if not isinstance(metrics, list):
         raise OperatingMetricError("Payload data.metrics must be a list.")
     accepted, rejected = [], []
-    cached_at = data.get("cached_at")
+    cached_at = data.get("cached_at") or data.get("_envelope_cached_at")
     for item in metrics:
         reason = None
         if not isinstance(item, Mapping):
@@ -135,7 +140,7 @@ def normalise_operating_metrics(
             "Unit status": unit_status,
             "Disclosed at": item.get("disclosed_at"),
             "Cached at": cached_at,
-            "Stale": bool(data.get("stale", False)),
+            "Stale": bool(data.get("stale", data.get("_envelope_stale", False))),
             "Comparability note": item.get("comparability_note", ""),
             "Metric ID": item.get("metric_id", ""),
         }
