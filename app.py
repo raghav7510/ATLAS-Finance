@@ -6,7 +6,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from atlas.market_data import MarketDataError, YahooFinanceProvider
+from atlas.market_data import MarketDataError, YahooFinanceProvider, latest_raw_close_prices
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
 from atlas.market_analytics import market_breadth, sector_performance
 from atlas.technical import calculate_indicators
@@ -126,6 +126,30 @@ def fetch_portfolio_history(symbols):
     if not columns:
         return pd.DataFrame()
     return pd.DataFrame(columns).sort_index().dropna(axis=1,how="all").dropna(how="all")
+
+@st.cache_data(ttl=900,show_spinner=False)
+def fetch_portfolio_mark_prices(symbols):
+    """Return raw (unadjusted) close prices for current ledger valuation."""
+    tickers={
+        str(sym).strip().upper():
+        (str(sym).strip().upper() if str(sym).strip().upper().endswith((".NS",".BO"))
+         else str(sym).strip().upper()+".NS")
+        for sym in symbols if str(sym).strip()
+    }
+    if not tickers:
+        return {}, None
+    histories=YahooFinanceProvider().get_batch_history(
+        list(tickers.values()), period="5d", interval="1d"
+    )
+    reverse={ticker:symbol for symbol,ticker in tickers.items()}
+    ticker_prices=latest_raw_close_prices(histories)
+    prices={reverse[ticker]:value for ticker,value in ticker_prices.items() if ticker in reverse}
+    as_of=max(
+        (pd.Timestamp(history.provenance.as_of) for history in histories.values()),
+        default=None,
+    )
+    return prices, as_of
+
 
 @st.cache_data(ttl=21600,show_spinner=False)
 def fetch_fundamental_statements(symbol,frequency="annual"):
@@ -709,19 +733,14 @@ elif page=="Portfolio Review":
             try:
                 symbols=ledger_result.positions["symbol"].tolist()
                 if symbols:
-                    ledger_history=fetch_portfolio_history(symbols)
-                    latest_prices={}
-                    if not ledger_history.empty:
-                        for symbol in symbols:
-                            if symbol in ledger_history.columns:
-                                series=ledger_history[symbol].dropna()
-                                if not series.empty: latest_prices[symbol]=float(series.iloc[-1])
+                    latest_prices, ledger_as_of=fetch_portfolio_mark_prices(symbols)
                     marked=portfolio_valuation(ledger_result,latest_prices)
                     st.caption(f"Latest available price coverage: {marked['price_coverage_pct']:.1f}% · Marked to the latest returned history observation; provider data is third-party.")
                     if pd.notna(marked["market_value"]):
                         st.metric("ESTIMATED LEDGER EQUITY",money(marked["market_value"]),"Open positions + ledger cash")
                         try:
-                            rate=xirr(ledger_result.external_flows,marked["market_value"],ledger_history.dropna(how="all").index.max())
+                            if ledger_as_of is None: raise LedgerError("No valid market-price timestamp is available for XIRR.")
+                            rate=xirr(ledger_result.external_flows,marked["market_value"],ledger_as_of)
                             st.metric("MONEY-WEIGHTED RETURN (XIRR)",f"{rate:+.2f}%","Annualised · external deposits/withdrawals and terminal value")
                         except LedgerError as exc:
                             st.info(f"XIRR unavailable: {exc}")
