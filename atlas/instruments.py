@@ -45,7 +45,7 @@ def _read(source: pd.DataFrame | str | Path | BinaryIO | TextIO) -> tuple[pd.Dat
     elif hasattr(source, "read"):
         raw = source.read()
         payload = raw.encode("utf-8") if isinstance(raw, str) else raw
-        frame = pd.read_csv(pd.io.common.BytesIO(payload))
+        frame = pd.read_csv(BytesIO(payload))
     else:
         raise TypeError("source must be a DataFrame, path, or readable CSV stream")
     if frame.empty:
@@ -142,12 +142,15 @@ def reconcile_constituents(
         if pd.notna(isin) and str(isin).strip():
             candidates = master.loc[master["isin"].astype(str).eq(str(isin).strip())]
             method = "isin"
-        if candidates.empty and pd.notna(series) and str(series).strip():
-            candidates = master.loc[
-                master["symbol"].astype(str).str.upper().eq(symbol)
-                & master["series"].astype(str).str.upper().eq(str(series).strip().upper())
-            ]
-            method = "symbol_series"
+        # A supplied ISIN is authoritative. Never fall back to a symbol match
+        # when that ISIN fails: symbols can be reused or changed over time.
+        if pd.isna(isin) or not str(isin).strip():
+            if pd.notna(series) and str(series).strip():
+                candidates = master.loc[
+                    master["symbol"].astype(str).str.upper().eq(symbol)
+                    & master["series"].astype(str).str.upper().eq(str(series).strip().upper())
+                ]
+                method = "symbol_series"
         if len(candidates) == 1:
             instrument_id = candidates.iloc[0]["instrument_id"]
             status = "matched"
