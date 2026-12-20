@@ -126,7 +126,12 @@ def portfolio_metrics(holdings: pd.DataFrame, prices: pd.DataFrame) -> dict:
     pnl = float(known["market_value"].sum() - known["cost_value"].sum())
     weights = known["market_value"] / known["market_value"].sum() if not known.empty and known["market_value"].sum() else pd.Series(dtype=float)
     returns, matched_value = _portfolio_returns(known, wide)
-    curve = pd.DataFrame({"date": returns.index, "value": matched_value * (1 + returns).cumprod().to_numpy()})
+    growth = (1 + returns).cumprod()
+    # Anchor the reconstructed current-weight proxy to the observed latest
+    # matched market value; otherwise the chart would multiply today's value
+    # by the historical growth factor and overstate its endpoint.
+    curve_values = matched_value * growth / growth.iloc[-1] if not growth.empty else growth
+    curve = pd.DataFrame({"date": returns.index, "value": curve_values.to_numpy()})
     return {
         "market_value": value,
         "cost_basis": cost,
