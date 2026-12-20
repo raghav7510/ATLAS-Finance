@@ -11,6 +11,7 @@ from atlas.universe_registry import load_universe_snapshot, pricing_universe
 from atlas.market_analytics import market_breadth, sector_performance
 from atlas.technical import calculate_indicators
 from atlas.fundamentals import FundamentalsError, YahooFundamentalsProvider, calculate_fundamental_metrics
+from atlas.ledger import LedgerError, portfolio_valuation, process_ledger, xirr
 
 st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
 
@@ -683,6 +684,52 @@ elif page=="Portfolio Review":
                     st.session_state.atlas_import_error=""; st.rerun()
                 except Exception as exc: st.error(f"Import failed: {exc}")
     panel_close()
+
+    # Transaction-ledger analytics are independent of the snapshot import above.
+    heading("Transaction ledger / FIFO accounting","Upload a transaction-level CSV to calculate realised P&L, open-lot cost basis, dividends and cash balance.")
+    st.caption("Required columns: date, action, symbol, quantity, price, fees, taxes, amount. Actions: BUY, SELL, DIVIDEND, DEPOSIT, WITHDRAWAL. Leave unused fields blank. Accounting convention: FIFO; buy costs capitalise fees/taxes; sell proceeds are net of fees/taxes.")
+    ledger_template=pd.DataFrame(columns=["date","action","symbol","quantity","price","fees","taxes","amount"])
+    st.download_button("Download ledger CSV template",ledger_template.to_csv(index=False).encode("utf-8"),"atlas-transaction-ledger-template.csv","text/csv",key="atlas_ledger_template")
+    ledger_upload=st.file_uploader("Upload transaction ledger CSV",type=["csv"],key="atlas_transaction_ledger")
+    if ledger_upload is not None:
+        try:
+            ledger_frame=pd.read_csv(ledger_upload)
+            ledger_result=process_ledger(ledger_frame)
+            l1,l2,l3,l4=st.columns(4)
+            with l1: metric("REALISED P&L",money(ledger_result.realised_pnl),"FIFO, net of sell charges")
+            with l2: metric("DIVIDEND INCOME",money(ledger_result.dividend_income),"Retained as ledger cash")
+            with l3: metric("LEDGER CASH",money(ledger_result.cash_balance),"Deposits + proceeds + dividends − buys − withdrawals")
+            with l4: metric("OPEN POSITIONS",str(len(ledger_result.positions)),"Remaining FIFO lots")
+            st.dataframe(ledger_result.positions,use_container_width=True,hide_index=True)
+            if not ledger_result.transactions.empty:
+                with st.expander("Realised trade accounting"):
+                    st.dataframe(ledger_result.transactions,use_container_width=True,hide_index=True)
+            try:
+                symbols=ledger_result.positions["symbol"].tolist()
+                if symbols:
+                    ledger_history=fetch_portfolio_history(symbols)
+                    latest_prices={}
+                    if not ledger_history.empty:
+                        for symbol in symbols:
+                            if symbol in ledger_history.columns:
+                                series=ledger_history[symbol].dropna()
+                                if not series.empty: latest_prices[symbol]=float(series.iloc[-1])
+                    marked=portfolio_valuation(ledger_result,latest_prices)
+                    st.caption(f"Latest available price coverage: {marked['price_coverage_pct']:.1f}% · Marked to the latest returned history observation; provider data is third-party.")
+                    if pd.notna(marked["market_value"]):
+                        st.metric("ESTIMATED LEDGER EQUITY",money(marked["market_value"]),"Open positions + ledger cash")
+                        try:
+                            rate=xirr(ledger_result.external_flows,marked["market_value"],ledger_history.dropna(how="all").index.max())
+                            st.metric("MONEY-WEIGHTED RETURN (XIRR)",f"{rate:+.2f}%","Annualised · external deposits/withdrawals and terminal value")
+                        except LedgerError as exc:
+                            st.info(f"XIRR unavailable: {exc}")
+                    else:
+                        st.info("Full portfolio valuation and XIRR are unavailable because one or more open positions lack a usable price.")
+            except Exception as exc:
+                st.warning(f"Ledger valuation unavailable: {exc}")
+        except (LedgerError,ValueError,TypeError,KeyError) as exc:
+            st.error(f"Transaction ledger could not be processed: {exc}")
+
     if not st.session_state.get("atlas_analysed",False):
         st.markdown('<div class="panel"><div class="eyebrow">AWAITING YOUR DATA</div><h3>No portfolio has been analysed</h3><p>Your metrics will appear only after you upload and analyse your own holdings. ATLAS will not show a made-up sample portfolio as if it were yours.</p></div>',unsafe_allow_html=True)
     else:
