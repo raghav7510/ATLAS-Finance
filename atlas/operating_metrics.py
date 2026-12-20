@@ -80,13 +80,14 @@ def _dates_in_quote(quote: str) -> set[pd.Timestamp]:
             found.add(pd.Timestamp(match.group(0)))
         except ValueError:
             continue
-    month_names = "|".join(re.escape(name) for name in sorted(_MONTHS, key=len, reverse=True))
-    patterns = (
-        (rf"(?<!\w)(\d{{1,2}})\s+({month_names})[,]?\s+(20\d{{2}})(?!\d)", "day_first"),
-        (rf"(?<!\w)({month_names})\s+(\d{{1,2}})[,]?\s+(20\d{{2}})(?!\d)", "month_first"),
+    # Capture alphabetic month tokens first, then validate against the
+    # explicit month dictionary. This avoids regex alternation edge cases.
+    named_patterns = (
+        (r"(?<!\w)(\d{1,2})\s+([A-Za-z]+)[,]?\s+(20\d{2})(?!\d)", "day_first"),
+        (r"(?<!\w)([A-Za-z]+)\s+(\d{1,2})[,]?\s+(20\d{2})(?!\d)", "month_first"),
     )
-    for pattern, order in patterns:
-        for match in re.finditer(pattern, quote, flags=re.IGNORECASE):
+    for pattern, order in named_patterns:
+        for match in re.finditer(pattern, quote):
             first, second, year_text = match.groups()
             if order == "day_first":
                 day, month_name = int(first), second.lower()
