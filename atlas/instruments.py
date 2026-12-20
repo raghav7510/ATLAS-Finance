@@ -142,6 +142,19 @@ def reconcile_constituents(
         if pd.notna(isin) and str(isin).strip():
             candidates = master.loc[master["isin"].astype(str).eq(str(isin).strip())]
             method = "isin"
+            # ISIN and symbol/series must agree. A valid ISIN attached to a
+            # different constituent symbol is a source conflict, not a match.
+            if len(candidates) == 1:
+                candidate = candidates.iloc[0]
+                if (
+                    str(candidate["symbol"]).strip().upper() != symbol
+                    or (
+                        pd.notna(series)
+                        and str(series).strip()
+                        and str(candidate["series"]).strip().upper() != str(series).strip().upper()
+                    )
+                ):
+                    candidates = master.iloc[0:0]
         # A supplied ISIN is authoritative. Never fall back to a symbol match
         # when that ISIN fails: symbols can be reused or changed over time.
         if pd.isna(isin) or not str(isin).strip():
