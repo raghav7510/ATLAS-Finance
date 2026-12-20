@@ -86,3 +86,42 @@ def test_normalise_ohlcv_converts_adjusted_close():
     frame = valid_frame().assign(**{"Adj Close": ["101.5", "102.5"]})
     result = normalise_ohlcv(frame)
     assert result["adjusted_close"].tolist() == [101.5, 102.5]
+
+
+def test_batch_provider_splits_large_universe_into_bounded_requests(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from atlas.market_data import YahooFinanceProvider
+
+    calls = []
+    index = pd.to_datetime(["2026-12-18", "2026-12-19"])
+
+    def download(tickers, **kwargs):
+        calls.append(list(tickers))
+        columns = pd.MultiIndex.from_product(
+            [tickers, ["Open", "High", "Low", "Close", "Volume"]]
+        )
+        rows = []
+        for day in range(2):
+            row = []
+            for number, _ in enumerate(tickers):
+                close = 100 + number + day
+                row.extend([close, close + 2, close - 2, close + 1, 1000])
+            rows.append(row)
+        return pd.DataFrame(rows, index=index, columns=columns)
+
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(download=download))
+    result = YahooFinanceProvider().get_batch_history(
+        ["A.NS", "B.NS", "C.NS", "D.NS", "E.NS"], batch_size=2
+    )
+
+    assert calls == [["A.NS", "B.NS"], ["C.NS", "D.NS"], ["E.NS"]]
+    assert set(result) == {"A.NS", "B.NS", "C.NS", "D.NS", "E.NS"}
+
+
+def test_batch_provider_rejects_invalid_batch_size():
+    from atlas.market_data import YahooFinanceProvider
+
+    with pytest.raises(ValueError, match="batch_size"):
+        YahooFinanceProvider().get_batch_history(["A.NS"], batch_size=0)
