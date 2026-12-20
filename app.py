@@ -776,7 +776,8 @@ elif page=="Portfolio Review":
             matched_weights=pd.Series({sym:weights_map[sym] for sym in available},dtype=float)
             coverage=float(matched_weights.sum())
             matched_weights=matched_weights/matched_weights.sum()
-            portfolio_daily=returns[available].mul(matched_weights,axis=1).sum(axis=1,min_count=1).dropna()
+            complete_returns=returns[available].dropna(how="any")
+            portfolio_daily=complete_returns.mul(matched_weights,axis=1).sum(axis=1)
             rows=[]
             for sym in available:
                 r=returns[sym].dropna()
