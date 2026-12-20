@@ -12,6 +12,7 @@ from atlas.market_analytics import market_breadth, sector_performance
 from atlas.technical import calculate_indicators
 from atlas.fundamentals import FundamentalsError, YahooFundamentalsProvider, calculate_fundamental_metrics
 from atlas.ledger import LedgerError, portfolio_valuation, process_ledger, xirr
+from atlas.scanner import scan_technical_universe
 
 st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
 
@@ -154,6 +155,24 @@ def fetch_portfolio_mark_prices(symbols):
 @st.cache_data(ttl=21600,show_spinner=False)
 def fetch_fundamental_statements(symbol,frequency="annual"):
     return YahooFundamentalsProvider().get_statements(symbol,frequency=frequency)
+
+@st.cache_data(ttl=21600,show_spinner=False)
+def fetch_scanner_histories(symbols):
+    """Fetch one year of daily bars for an explicitly requested scanner run."""
+    tickers={
+        str(symbol).strip().upper():
+        (str(symbol).strip().upper() if str(symbol).strip().upper().endswith((".NS",".BO"))
+         else str(symbol).strip().upper()+".NS")
+        for symbol in symbols if str(symbol).strip()
+    }
+    if not tickers:
+        return {}
+    histories=YahooFinanceProvider().get_batch_history(
+        list(tickers.values()), period="1y", interval="1d", batch_size=50
+    )
+    reverse={ticker:symbol for symbol,ticker in tickers.items()}
+    return {reverse[ticker]: history.frame for ticker,history in histories.items() if ticker in reverse}
+
 
 @st.cache_data(ttl=1800,show_spinner=False)
 def fetch_stock_history(symbol,period="2y"):
@@ -336,8 +355,8 @@ if "atlas_page" not in st.session_state: st.session_state.atlas_page="Home"
 
 # Header and real navigation
 st.markdown('<div class="brandbar"><div class="brand"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4 35 20 20 36 5 20Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M20 11 28 20 20 29 12 20Z" fill="currentColor" opacity=".95"/><circle cx="20" cy="20" r="2.3" fill="#0b0f16"/></svg></span>ATLAS <small>FINANCE</small></div><div class="meta"><span class="status-dot"></span>THIRD-PARTY DATA &nbsp; / &nbsp; INDIA EQUITIES</div></div>',unsafe_allow_html=True)
-pages=["Home","Stock Intelligence","Fundamental Intelligence","Portfolio Review","Services","About"]
-navcols=st.columns([0.9,1.25,1.75,1.25,0.9,0.9])
+pages=["Home","Stock Intelligence","Fundamental Intelligence","Market Scanners","Portfolio Review","Services","About"]
+navcols=st.columns([0.85,1.15,1.55,1.15,1.15,0.8,0.8])
 for col,p in zip(navcols,pages):
     with col:
         if st.button(p,key="nav_"+p,use_container_width=True,type="primary" if st.session_state.atlas_page==p else "secondary"):
@@ -468,6 +487,86 @@ if page=="Home":
             st.session_state.atlas_page="About"; st.rerun()
         panel_close()
     st.markdown('<div class="smallnote">Market data is indicative and may be delayed. Portfolio analytics depend on the quality and completeness of uploaded data.</div>',unsafe_allow_html=True)
+
+elif page=="Market Scanners":
+    hero("MARKET SCANNERS / TECHNICAL DISCOVERY","Find the setup. <em>Verify the evidence.</em>","Rule-based daily technical screening across the reconciled NIFTY 500 universe, with explicit history coverage and source timestamps.")
+    try:
+        scanner_snapshot=load_universe_snapshot()
+        scanner_members=pricing_universe(scanner_snapshot)
+        scanner_symbols=scanner_members["symbol"].dropna().astype(str).str.upper().tolist()
+        scanner_universe_label=f"NIFTY 500 · {len(scanner_symbols)} reconciled instruments · snapshot {scanner_snapshot.manifest['snapshot_date']}"
+    except (FileNotFoundError,ValueError,KeyError,OSError):
+        scanner_symbols=[symbol for symbol,_ in NIFTY50]
+        scanner_universe_label=f"NIFTY 50 fallback · {len(scanner_symbols)} instruments · no verified NIFTY 500 snapshot"
+    st.caption(scanner_universe_label)
+    st.markdown("**Scan definition**")
+    st.markdown("- Daily OHLCV history; SMA-50 and SMA-200 trend; Wilder RSI-14; MACD line versus signal; current volume versus 20-day average.")
+    st.markdown("- A complete result requires at least 200 valid daily observations. Missing or insufficient symbols are reported separately, never assigned synthetic values.")
+    selected_filters=st.multiselect(
+        "Apply conditions to results",
+        ["Bullish trend (Close > SMA-50 > SMA-200)","RSI between 50 and 70","MACD bullish","Volume at least 1.5× 20-day average"],
+        default=[],
+        key="atlas_scanner_filters",
+    )
+    scan_col,refresh_col=st.columns([1,1])
+    with scan_col:
+        run_scan=st.button("Run technical scan",type="primary",use_container_width=True)
+    with refresh_col:
+        refresh_scan=st.button("Refresh cached history",use_container_width=True)
+    if refresh_scan:
+        fetch_scanner_histories.clear()
+        st.info("Scanner history cache cleared. Run the scan to retrieve updated daily bars.")
+    if run_scan:
+        with st.spinner(f"Retrieving daily history for up to {len(scanner_symbols)} instruments and calculating indicators…"):
+            try:
+                scanner_histories=fetch_scanner_histories(tuple(scanner_symbols))
+                scan_results,scan_diagnostics=scan_technical_universe(scanner_histories)
+                st.session_state.atlas_scan_results=scan_results
+                st.session_state.atlas_scan_diagnostics=scan_diagnostics
+                st.session_state.atlas_scan_requested=len(scanner_symbols)
+            except Exception as exc:
+                st.error(f"Technical scan could not be completed: {exc}")
+    if "atlas_scan_results" in st.session_state:
+        scan_results=st.session_state.atlas_scan_results.copy()
+        scan_diagnostics=st.session_state.atlas_scan_diagnostics.copy()
+        for condition in selected_filters:
+            if condition.startswith("Bullish trend"):
+                scan_results=scan_results[scan_results["trend"].eq("Bullish")]
+            elif condition.startswith("RSI"):
+                scan_results=scan_results[scan_results["rsi_14"].between(50,70)]
+            elif condition=="MACD bullish":
+                scan_results=scan_results[scan_results["macd_bullish"]]
+            elif condition.startswith("Volume"):
+                scan_results=scan_results[scan_results["volume_surge"]]
+        scanned=int(scan_diagnostics["status"].eq("scanned").sum()) if not scan_diagnostics.empty else 0
+        unavailable=int(len(scan_diagnostics)-scanned)
+        m1,m2,m3=st.columns(3)
+        with m1: metric("INSTRUMENTS SCANNED",str(scanned),"At least 200 daily observations")
+        with m2: metric("UNAVAILABLE / INSUFFICIENT",str(unavailable),"No fabricated indicator values")
+        with m3: metric("MATCHING FILTERS",str(len(scan_results)),"After selected conditions")
+        if not scan_results.empty:
+            display=scan_results.rename(columns={
+                "symbol":"Symbol","as_of":"Data as of","close":"Close",
+                "change_1d_pct":"1D change %","rsi_14":"RSI 14",
+                "sma_50":"SMA 50","sma_200":"SMA 200","trend":"Trend",
+                "macd_bullish":"MACD bullish","volume_ratio":"Volume / 20D avg",
+                "volume_surge":"Volume surge",
+            })
+            st.dataframe(display,use_container_width=True,hide_index=True)
+            st.download_button(
+                "Export scan results CSV",
+                scan_results.to_csv(index=False).encode("utf-8"),
+                "atlas-technical-scan.csv","text/csv",
+                key="atlas_scan_export",
+            )
+        else:
+            st.info("No instruments match the selected conditions, or no valid history was returned.")
+        with st.expander("Coverage and instrument diagnostics"):
+            st.caption(f"Requested universe: {st.session_state.get('atlas_scan_requested',len(scanner_symbols))} · Successfully scanned: {scanned} · Unavailable/insufficient: {unavailable}.")
+            st.dataframe(scan_diagnostics,use_container_width=True,hide_index=True)
+        st.caption("Methodology: daily raw OHLCV; indicators use the latest provider observation. Yahoo Finance is third-party, not exchange-authorised. This is a rule-based discovery tool, not a buy/sell recommendation or backtested strategy.")
+    else:
+        st.info("No scan has been run in this session. Run the scan to retrieve the universe's daily history.")
 
 elif page=="Stock Intelligence":
     hero("STOCK INTELLIGENCE / TECHNICAL RESEARCH","Study the price. <em>Test the trend.</em>","Explore validated daily OHLCV history, trend, momentum and volatility indicators. Technical outputs are descriptive research metrics, not trade recommendations.")
