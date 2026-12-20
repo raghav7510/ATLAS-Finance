@@ -329,7 +329,7 @@ if page in {"Terms","Legal"}:
 
 # Common portfolio metrics
 holdings,total=analyse(st.session_state.atlas_holdings.copy())
-cost=holdings["Cost value"].sum(min_count=1); pnl=holdings["P&L"].sum(min_count=1)
+cost=holdings["Cost value"].sum(min_count=len(holdings)); pnl=holdings["P&L"].sum(min_count=len(holdings))
 ret=(total/cost-1)*100 if pd.notna(cost) and cost>0 else np.nan
 # Empty portfolios are a valid first-run state; never index a nonexistent holding.
 if holdings.empty:
