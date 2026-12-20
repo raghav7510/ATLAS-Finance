@@ -1,0 +1,32 @@
+/* ATLAS Finance — responsive research terminal */
+:root{--atlas-bg:#080e19;--atlas-panel:#101c2d;--atlas-raised:#14243a;--atlas-line:#273953;--atlas-blue:#6f8cff;--atlas-green:#40d6ad;--atlas-red:#ff7888;--atlas-muted:#92a2bb}
+html,body,[class*="css"]{font-family:Manrope,Inter,system-ui,sans-serif}
+.stApp{background:radial-gradient(ellipse at 76% -8%,rgba(69,103,185,.18),transparent 34%),var(--atlas-bg);color:#eef3fb}
+.block-container{max-width:1480px;padding:1.15rem clamp(1rem,3.8vw,3.8rem) 3rem}
+header[data-testid="stHeader"]{background:rgba(8,14,25,.78);backdrop-filter:blur(14px)}
+[data-testid="stAppViewContainer"]{background:transparent}
+[data-testid="stMainBlockContainer"]{padding-top:1rem}
+.brandbar{position:relative}
+.navbtn .stButton button{transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.navbtn .stButton button:hover,.stButton button:hover,.stDownloadButton button:hover{transform:translateY(-1px);border-color:#6f8cff}
+.stButton button,.stDownloadButton button{min-height:42px;transition:all .18s ease}
+.stButton button[kind="primary"]{background:linear-gradient(135deg,#6686ff,#4f6fe0);box-shadow:0 7px 22px rgba(75,105,220,.18)}
+.hero{position:relative;overflow:hidden;isolation:isolate}
+.hero:after{content:"";position:absolute;z-index:-1;width:310px;height:310px;right:-115px;top:-155px;border:1px solid rgba(145,169,255,.14);border-radius:50%;box-shadow:0 0 0 35px rgba(145,169,255,.025),0 0 0 75px rgba(145,169,255,.02)}
+.panel,.metric{box-shadow:0 12px 34px rgba(0,0,0,.10)}
+.panel{transition:border-color .2s ease,transform .2s ease}
+.panel:hover{border-color:#3a5277}
+.metric{min-height:112px}
+.metric .value{font-variant-numeric:tabular-nums;letter-spacing:-.035em}
+div[data-testid="stDataFrame"]{overflow:hidden}
+div[data-testid="stFileUploader"]{background:rgba(16,29,48,.75);border:1px dashed #647ba7;border-radius:13px}
+div[data-testid="stFileUploader"] section{padding:1rem}
+div[data-testid="stAlert"]{border-radius:10px}
+div[data-testid="stSelectbox"] label,div[data-testid="stTextInput"] label{color:#b5c3da}
+div[data-testid="stExpander"]{border:1px solid var(--atlas-line);border-radius:10px;background:rgba(16,28,45,.55)}
+.stCaption{color:#8e9fb9}
+.footer{padding-bottom:22px}
+.floating-pulse{animation:atlas-in .35s ease-out}
+@keyframes atlas-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:760px){.block-container{padding-left:1rem;padding-right:1rem}.hero{padding:24px 20px}.hero h1{font-size:clamp(30px,9vw,46px)}.floating-pulse{right:10px;bottom:10px;min-width:205px;opacity:.96}.footerline{display:block;line-height:1.9}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
