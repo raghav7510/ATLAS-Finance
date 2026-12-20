@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  compile:
+  quality:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,7 +15,11 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install dependencies
-        run: python -m pip install -r requirements.txt
-      - name: Compile application
-        run: python -m compileall -q app.py
+      - name: Install application and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+      - name: Compile all Python modules
+        run: python -m compileall -q app.py atlas tests
+      - name: Run regression tests
+        run: python -m pytest -q
