@@ -6,7 +6,7 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
-from atlas.market_data import normalise_ohlcv
+from atlas.market_data import MarketDataError, normalise_ohlcv
 from atlas.technical import calculate_indicators
 
 
@@ -75,7 +75,7 @@ def scan_technical_universe(
                 "volume_surge": bool(pd.notna(volume_ratio) and volume_ratio >= volume_surge_multiple),
             })
             diagnostics.append({"symbol": symbol, "status": "scanned", "detail": ""})
-        except (ValueError, TypeError, KeyError, IndexError) as exc:
+        except (MarketDataError, ValueError, TypeError, KeyError, IndexError) as exc:
             diagnostics.append({"symbol": symbol, "status": "invalid_history", "detail": str(exc)})
 
     results = pd.DataFrame(rows, columns=RESULT_COLUMNS)
