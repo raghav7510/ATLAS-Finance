@@ -265,7 +265,7 @@ html{scroll-behavior:smooth;scroll-snap-type:y proximity;scroll-padding-top:88px
   box-shadow:0 5px 20px rgba(0,0,0,.28);
   backdrop-filter:blur(16px)
 }
-.market-tape-track{display:flex;width:max-content;min-width:max-content;animation:atlas-tape-scroll 72s linear infinite;will-change:transform}
+.market-tape-track{display:flex;width:max-content;min-width:max-content;animation:atlas-tape-scroll 180s linear infinite;will-change:transform}
 .market-tape-group{display:flex;align-items:center;flex:0 0 auto}
 .market-tape-item{
   height:42px;
@@ -301,3 +301,7 @@ html{scroll-behavior:smooth;scroll-snap-type:y proximity;scroll-padding-top:88px
  .market-tape-track{animation:none!important}
  .atlas-market-tape{overflow-x:auto}
 }
+
+/* Portfolio intelligence tables and guidance */
+.portfolio-risk-note{border-left:3px solid #6685f5;padding:12px 15px;background:#121d2d;border-radius:0 9px 9px 0}
+[data-testid="stDataFrame"]{font-variant-numeric:tabular-nums}
