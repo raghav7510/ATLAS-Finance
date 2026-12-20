@@ -260,7 +260,7 @@ def import_holdings(raw, mapping=None):
             issues.append(f"Row {i+2} ({sym}): no current price or market value; excluded rather than estimating market value from average cost."); continue
         cost=q*avg if pd.notna(avg) and avg>0 else invested
         rows.append({"Symbol":sym,"Quantity":float(q),"Market value":float(mv),"Cost value":float(cost) if pd.notna(cost) else np.nan})
-    if not rows: raise ValueError("No valid holding rows. Include a stock identifier, positive quantity and current price, market value or average cost.")
+    if not rows: raise ValueError("No valued holding rows found. Include a stock identifier, positive quantity and current price or market value.")
     df=pd.DataFrame(rows); out=[]
     for sym,g in df.groupby("Symbol",sort=False):
         qty=g.Quantity.sum(); mv=g["Market value"].sum()
