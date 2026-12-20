@@ -98,7 +98,8 @@ def fetch_index_history(period="1mo"):
 @st.cache_data(ttl=900,show_spinner=False)
 def fetch_portfolio_history(symbols):
     import yfinance as yf
-    tickers={str(sym).strip().upper(): (str(sym).strip().upper() if str(sym).strip().upper().endswith((".NS",".BO")) else str(sym).strip().upper()+".NS") for sym in symbols}
+    tickers={"NIFTY 50":"^NSEI"}
+    tickers.update({str(sym).strip().upper(): (str(sym).strip().upper() if str(sym).strip().upper().endswith((".NS",".BO")) else str(sym).strip().upper()+".NS") for sym in symbols})
     if not tickers: return pd.DataFrame()
     data=yf.download(list(tickers.values()),period="1y",interval="1d",auto_adjust=True,progress=False,threads=True,timeout=25)
     if data is None or data.empty: return pd.DataFrame()
@@ -495,6 +496,9 @@ elif page=="Portfolio Review":
                 risk_table=risk_table.sort_values(["Relative risk score","Weight %"],ascending=[False,False])
                 portfolio_vol=float(portfolio_daily.std(ddof=1)*np.sqrt(252)*100) if len(portfolio_daily)>2 else np.nan
                 portfolio_var=float(-np.quantile(portfolio_daily,.05)*100) if len(portfolio_daily)>20 else np.nan
+                benchmark_daily=returns["NIFTY 50"].dropna() if "NIFTY 50" in returns.columns else pd.Series(dtype=float)
+                paired=pd.concat([portfolio_daily.rename("portfolio"),benchmark_daily.rename("benchmark")],axis=1).dropna()
+                beta=float(paired["portfolio"].cov(paired["benchmark"])/paired["benchmark"].var()) if len(paired)>30 and paired["benchmark"].var()>0 else np.nan
                 wealth=(1+portfolio_daily).cumprod()
                 portfolio_dd=float(((wealth/wealth.cummax())-1).min()*100) if len(wealth)>2 else np.nan
                 c1,c2,c3,c4=st.columns(4)
@@ -502,6 +506,13 @@ elif page=="Portfolio Review":
                 with c2: metric("ANNUALISED VOLATILITY",f"{portfolio_vol:.1f}%" if pd.notna(portfolio_vol) else "N/A","Weighted daily-return proxy")
                 with c3: metric("DAILY VaR · 95%",f"{portfolio_var:.2f}%" if pd.notna(portfolio_var) else "N/A","Historical one-day loss threshold")
                 with c4: metric("HISTORICAL DRAWDOWN",f"{portfolio_dd:.1f}%" if pd.notna(portfolio_dd) else "N/A","From reconstructed return series")
+                st.markdown(f"**Estimated beta vs NIFTY 50:** {beta:.2f}" if pd.notna(beta) else "**Estimated beta vs NIFTY 50:** unavailable (insufficient overlapping history)")
+                if len(paired)>30:
+                    comparison=pd.DataFrame({"Portfolio proxy":(1+paired["portfolio"]).cumprod()*100,"NIFTY 50":(1+paired["benchmark"]).cumprod()*100},index=paired.index)
+                    comparison=comparison.reset_index(names="Date").melt(id_vars="Date",var_name="Series",value_name="Growth of 100")
+                    fig=px.line(comparison,x="Date",y="Growth of 100",color="Series",template="plotly_dark",title="Portfolio proxy vs NIFTY 50 · growth of 100")
+                    fig.update_layout(paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",height=300,margin=dict(l=10,r=10,t=45,b=10),legend_title=None)
+                    st.plotly_chart(fig,use_container_width=True)
                 st.caption("Risk estimates use up to one year of available daily adjusted prices. Portfolio history is a current-weight proxy, not a time-weighted account return. VaR is not a maximum-loss estimate.")
                 heading("Holding-level risk ranking","Higher scores mean higher observed volatility and drawdown relative to the other holdings in this portfolio.")
                 display_risk=risk_table.copy()
