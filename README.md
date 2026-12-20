@@ -8,7 +8,7 @@ ATLAS Finance is a Streamlit-based Indian-equity research and portfolio analytic
 - **Stock Intelligence:** price history, candlestick chart and technical indicators.
 - **Fundamental Intelligence:** third-party annual/quarterly financial statements, normalised metrics and ratio history. Figures are unverified third-party data and should be checked against company filings.
 - **Market Scanners:** on-demand NIFTY 500/NIFTY 50-fallback technical screening using daily SMA-50/SMA-200, RSI-14, MACD and volume expansion, with per-symbol coverage diagnostics and CSV export.
-- **Fundamental Screener:** bounded annual/quarterly financial-statement screening for up to 25 selected companies per run, explicit growth/margin/ROE/leverage/cash-flow filters, provider coverage diagnostics and CSV export. Missing metrics remain unavailable; no composite quality score is implied.
+- **Fundamental Screener:** bounded annual/quarterly financial-statement screening for up to 25 selected companies per run, sector-aware metric applicability, provider coverage diagnostics and CSV export. Generic EBITDA, debt/equity and positive-FCF filters exclude banks, NBFCs and insurers; unclassified issuers receive only conservative growth filters. Missing metrics remain unavailable; no composite quality score is implied.
 - **Portfolio Review:** holdings CSV/XLSX import, validation, allocation, cost basis, unrealised P&L and historical risk diagnostics.
 - **Transaction Ledger:** optional transaction-level CSV import, FIFO realised P&L, open-lot cost basis, dividend income, cash balance, latest-price valuation and XIRR when complete inputs are available.
 
