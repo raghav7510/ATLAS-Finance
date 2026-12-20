@@ -294,6 +294,18 @@ Provider evaluation:
 - Rebalance recommendations show current and proposed weights, trade sizes and constraints.
 - No trade is executed.
 
+### Phase 5 implementation status — transaction-ledger foundation
+
+Implemented in the existing Streamlit Portfolio Review workspace:
+- Optional CSV transaction ledger with strict schema and action validation for BUY, SELL, DIVIDEND, DEPOSIT and WITHDRAWAL.
+- FIFO lot accounting. Buy fees/taxes are capitalised into lot cost; sell fees/taxes reduce net proceeds.
+- Rejects oversells and invalid transaction values; reports realised P&L, open positions/cost basis, dividends and ledger cash.
+- Latest-price valuation leaves total equity and unrealised P&L unavailable when any open position lacks a price.
+- XIRR uses investor-perspective deposits/withdrawals and terminal portfolio value on a conventional 365-day basis; valuation and transaction timestamps are normalised across timezones.
+- CSV template download and in-app accounting disclosures.
+
+**Still open:** transaction persistence, broker statement reconciliation, corporate actions, tax-lot alternatives, cash reconciliation against broker statements, transaction-date NAVs, true time-weighted return, benchmark attribution, sector/factor exposures and scenario stress tests. Current XIRR is only as reliable as the completeness of the uploaded ledger and terminal price coverage. Phase 5 is in progress, not complete.
+
 ### Phase 6 — Market Scanners
 
 **Scope**
