@@ -5,7 +5,7 @@ fetch, infer, or silently substitute exchange instruments.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from io import BytesIO
 from hashlib import sha256
 from pathlib import Path
 from typing import BinaryIO, TextIO
@@ -41,7 +41,7 @@ def _read(source: pd.DataFrame | str | Path | BinaryIO | TextIO) -> tuple[pd.Dat
         payload = frame.to_csv(index=False).encode("utf-8")
     elif isinstance(source, (str, Path)):
         payload = Path(source).read_bytes()
-        frame = pd.read_csv(pd.io.common.BytesIO(payload))
+        frame = pd.read_csv(BytesIO(payload))
     elif hasattr(source, "read"):
         raw = source.read()
         payload = raw.encode("utf-8") if isinstance(raw, str) else raw
