@@ -80,3 +80,9 @@ def test_batch_provider_returns_empty_when_no_symbols(monkeypatch):
     from atlas.market_data import YahooFinanceProvider
 
     assert YahooFinanceProvider().get_batch_history([]) == {}
+
+
+def test_normalise_ohlcv_converts_adjusted_close():
+    frame = valid_frame().assign(**{"Adj Close": ["101.5", "102.5"]})
+    result = normalise_ohlcv(frame)
+    assert result["adjusted_close"].tolist() == [101.5, 102.5]
