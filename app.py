@@ -726,6 +726,13 @@ elif page=="Portfolio Review":
             with l2: metric("DIVIDEND INCOME",money(ledger_result.dividend_income),"Retained as ledger cash")
             with l3: metric("LEDGER CASH",money(ledger_result.cash_balance),"Deposits + proceeds + dividends − buys − withdrawals")
             with l4: metric("OPEN POSITIONS",str(len(ledger_result.positions)),"Remaining FIFO lots")
+            if ledger_result.minimum_cash_balance < -1e-9:
+                st.warning(
+                    f"Ledger cash fell to {money(ledger_result.minimum_cash_balance)} "
+                    f"on {ledger_result.minimum_cash_date.date()}. Later deposits may have "
+                    "restored the closing balance; this interim funding shortfall remains "
+                    "visible. Confirm whether margin, opening cash or omitted transactions apply."
+                )
             st.dataframe(ledger_result.positions,use_container_width=True,hide_index=True)
             if not ledger_result.transactions.empty:
                 with st.expander("Realised trade accounting"):
