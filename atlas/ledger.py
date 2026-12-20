@@ -208,7 +208,7 @@ def xirr(cash_flows: pd.DataFrame, terminal_value: float, valuation_date: str | 
     if not (flows["investor_flow"] < 0).any() or not (flows["investor_flow"] > 0).any():
         raise LedgerError("XIRR requires at least one investment outflow and one positive inflow/value.")
     origin = flows["date"].min()
-    years = (flows["date"] - origin).dt.total_seconds().to_numpy() / (365.25 * 86400)
+    years = (flows["date"] - origin).dt.total_seconds().to_numpy() / (365.0 * 86400)
     amounts = flows["investor_flow"].to_numpy(dtype=float)
 
     def npv(rate: float) -> float:
