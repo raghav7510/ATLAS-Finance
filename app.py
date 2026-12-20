@@ -95,6 +95,20 @@ def fetch_index_history(period="1mo"):
         close=close.iloc[:,0]
     return pd.to_numeric(close,errors="coerce").dropna()
 
+@st.cache_data(ttl=900,show_spinner=False)
+def fetch_portfolio_history(symbols):
+    import yfinance as yf
+    tickers={str(sym).strip().upper(): (str(sym).strip().upper() if str(sym).strip().upper().endswith((".NS",".BO")) else str(sym).strip().upper()+".NS") for sym in symbols}
+    if not tickers: return pd.DataFrame()
+    data=yf.download(list(tickers.values()),period="1y",interval="1d",auto_adjust=True,progress=False,threads=True,timeout=25)
+    if data is None or data.empty: return pd.DataFrame()
+    close=data["Close"] if isinstance(data.columns,pd.MultiIndex) else data[["Close"]].rename(columns={"Close":next(iter(tickers.values()))})
+    if isinstance(close,pd.Series): close=close.to_frame()
+    reverse={ticker:symbol for symbol,ticker in tickers.items()}
+    close=close.rename(columns=reverse)
+    close=close.apply(pd.to_numeric,errors="coerce")
+    return close.dropna(axis=1,how="all").dropna(how="all")
+
 @st.cache_data(ttl=90,show_spinner=False)
 def fetch_market_quotes():
     import yfinance as yf
