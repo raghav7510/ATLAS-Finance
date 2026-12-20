@@ -741,18 +741,26 @@ elif page=="Portfolio Review":
                 symbols=ledger_result.positions["symbol"].tolist()
                 if symbols:
                     latest_prices, ledger_as_of=fetch_portfolio_mark_prices(symbols)
-                    marked=portfolio_valuation(ledger_result,latest_prices)
-                    st.caption(f"Latest available price coverage: {marked['price_coverage_pct']:.1f}% · Marked to the latest returned history observation; provider data is third-party.")
-                    if pd.notna(marked["market_value"]):
-                        st.metric("ESTIMATED LEDGER EQUITY",money(marked["market_value"]),"Open positions + ledger cash")
-                        try:
-                            if ledger_as_of is None: raise LedgerError("No valid market-price timestamp is available for XIRR.")
-                            rate=xirr(ledger_result.external_flows,marked["market_value"],ledger_as_of)
-                            st.metric("MONEY-WEIGHTED RETURN (XIRR)",f"{rate:+.2f}%","Annualised · external deposits/withdrawals and terminal value")
-                        except LedgerError as exc:
-                            st.info(f"XIRR unavailable: {exc}")
-                    else:
-                        st.info("Full portfolio valuation and XIRR are unavailable because one or more open positions lack a usable price.")
+                else:
+                    # A fully liquidated or cash-only account still has a
+                    # meaningful terminal value and should remain measurable.
+                    latest_prices={}
+                    ledger_as_of=datetime.now(timezone.utc)
+                marked=portfolio_valuation(ledger_result,latest_prices)
+                if symbols:
+                    st.caption(f"Latest available price coverage: {marked['price_coverage_pct']:.1f}% · Raw close prices; third-party data, not exchange-authorised.")
+                else:
+                    st.caption("Cash-only valuation; no open securities require market prices.")
+                if pd.notna(marked["market_value"]):
+                    st.metric("ESTIMATED LEDGER EQUITY",money(marked["market_value"]),"Open positions + ledger cash")
+                    try:
+                        if ledger_as_of is None: raise LedgerError("No valid valuation timestamp is available for XIRR.")
+                        rate=xirr(ledger_result.external_flows,marked["market_value"],ledger_as_of)
+                        st.metric("MONEY-WEIGHTED RETURN (XIRR)",f"{rate:+.2f}%","Annualised · external deposits/withdrawals and terminal value")
+                    except LedgerError as exc:
+                        st.info(f"XIRR unavailable: {exc}")
+                else:
+                    st.info("Full portfolio valuation and XIRR are unavailable because one or more open positions lack a usable price.")
             except Exception as exc:
                 st.warning(f"Ledger valuation unavailable: {exc}")
         except (LedgerError,ValueError,TypeError,KeyError) as exc:
