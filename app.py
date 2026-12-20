@@ -223,7 +223,7 @@ def import_holdings(raw, mapping=None):
     original=list(x.columns)
     norm={c:_column_key(c) for c in original}
     aliases={
-      "symbol":["symbol","ticker","stock","instrument","tradingsymbol","security","company","companyname","stockname","scrip","scripname","securityname","instrumentname","asset","assetname","nsecode","bsecode","isin"],
+      "symbol":["symbol","ticker","stock","instrument","tradingsymbol","security","company","companyname","stockname","scrip","scripname","securityname","instrumentname","asset","assetname","nsecode","bsecode"],
       "quantity":["quantity","qty","shares","units","netquantity","netqty","holdingqty","holdingquantity","totalqty","freequantity","sellablequantity","balanceqty","noofshares","numberofshares","quantityavailable","availablequantity"],
       "avg":["averagecost","avgcost","averageprice","avgprice","buyprice","costprice","purchaseprice","averagebuyprice","buyavgprice","avgpurchaseprice"],
       "price":["currentprice","ltp","lastprice","marketprice","price","close","closingprice","lasttradedprice","previousclosingprice","prevclosingprice"],
@@ -256,15 +256,17 @@ def import_holdings(raw, mapping=None):
             continue
         if pd.notna(price) and price>0: mv=q*price
         elif pd.notna(value) and value>0: mv=value
-        elif pd.notna(avg) and avg>0: mv=q*avg
         else:
-            issues.append(f"Row {i+2} ({sym}): no usable price, market value or average cost; excluded."); continue
+            issues.append(f"Row {i+2} ({sym}): no current price or market value; excluded rather than estimating market value from average cost."); continue
         cost=q*avg if pd.notna(avg) and avg>0 else invested
         rows.append({"Symbol":sym,"Quantity":float(q),"Market value":float(mv),"Cost value":float(cost) if pd.notna(cost) else np.nan})
     if not rows: raise ValueError("No valid holding rows. Include a stock identifier, positive quantity and current price, market value or average cost.")
     df=pd.DataFrame(rows); out=[]
     for sym,g in df.groupby("Symbol",sort=False):
-        qty=g.Quantity.sum(); mv=g["Market value"].sum(); cv=g["Cost value"].sum(min_count=1)
+        qty=g.Quantity.sum(); mv=g["Market value"].sum()
+        # A partially missing cost basis must not be presented as a complete
+        # average cost or aggregate P&L for the consolidated symbol.
+        cv=g["Cost value"].sum() if g["Cost value"].notna().all() else np.nan
         out.append({"Symbol":sym,"Quantity":qty,"Average cost":cv/qty if pd.notna(cv) else np.nan,"Current price":mv/qty,"Market value":mv,"Cost value":cv})
     return pd.DataFrame(out),issues
 
@@ -734,7 +736,7 @@ elif page=="Portfolio Review":
         st.markdown('<div class="panel"><div class="eyebrow">AWAITING YOUR DATA</div><h3>No portfolio has been analysed</h3><p>Your metrics will appear only after you upload and analyse your own holdings. ATLAS will not show a made-up sample portfolio as if it were yours.</p></div>',unsafe_allow_html=True)
     else:
         h,total=analyse(st.session_state.atlas_holdings.copy())
-        cost=h["Cost value"].sum(min_count=1); pnl=h["P&L"].sum(min_count=1)
+        cost=h["Cost value"].sum(min_count=len(h)); pnl=h["P&L"].sum(min_count=len(h))
         ret=(total/cost-1)*100 if pd.notna(cost) and cost>0 else np.nan
         st.caption(f"ANALYSIS SOURCE · {st.session_state.atlas_source} · {len(h)} unique positions")
         a,b,c,d=st.columns(4)
