@@ -470,60 +470,26 @@ else:
         panel_open("TERMS OF USE",title); st.markdown(body); panel_close()
     st.warning("This is a product-development draft, not legal advice or a lawyer-reviewed privacy policy. A separate privacy notice, data-retention policy, security review and jurisdiction-specific legal review are required before public production use.")
 
-# Floating market terminal — live provider data plus an actual NIFTY historical sparkline.
+# Horizontal live market ticker — compact, continuous and provider-data-only.
 if "atlas_quotes" in st.session_state and st.session_state.atlas_quotes is not None:
-    fq=st.session_state.atlas_quotes
-    def quote_row(label):
-        found=fq[fq["Instrument"]==label]
-        return found.iloc[0] if not found.empty else None
-    nifty=quote_row("NIFTY 50")
-    bank=quote_row("BANK NIFTY")
-    sensex=quote_row("SENSEX")
-    if nifty is not None:
-        price=money(nifty["Price"]) if pd.notna(nifty["Price"]) else "Quote unavailable"
-        pct=float(nifty["Change %"]) if pd.notna(nifty["Change %"]) else None
-        delta=f'{float(nifty["Change"]):+,.2f}' if pd.notna(nifty["Change"]) else "—"
-        pct_text=f'{pct:+.2f}%' if pct is not None else "—"
-        tone="up" if pct is not None and pct>=0 else "down"
-        try:
-            hist=fetch_index_history()
-        except Exception:
-            hist=pd.Series(dtype=float)
-        spark=""
-        if len(hist)>=2:
-            vals=hist.to_numpy(dtype=float)
-            lo,hi=float(np.min(vals)),float(np.max(vals))
-            span=hi-lo if hi>lo else 1.0
-            coords=[(8+i*284/(len(vals)-1),68-(float(v)-lo)/span*52) for i,v in enumerate(vals)]
-            path="M "+" L ".join(f"{x:.1f},{y:.1f}" for x,y in coords)
-            area=path+f" L 292,76 L 8,76 Z"
-            spark=f'<svg class="terminal-chart" viewBox="0 0 300 82" role="img" aria-label="NIFTY 50 one-month historical price trend"><defs><linearGradient id="atlasFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#6685f5" stop-opacity=".34"/><stop offset="100%" stop-color="#6685f5" stop-opacity="0"/></linearGradient></defs><path d="{area}" fill="url(#atlasFill)"/><path d="{path}" fill="none" stroke="#6685f5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-        else:
-            spark='<div class="terminal-chart-empty">Historical chart temporarily unavailable</div>'
-        rows=[]
-        for label,row in [("Bank Nifty",bank),("Sensex",sensex)]:
-            if row is None:
-                rows.append(f'<div class="terminal-row"><span>{label}</span><b>Unavailable</b><i>—</i></div>')
-            else:
-                rp=float(row["Change %"]) if pd.notna(row["Change %"]) else None
-                rptext=f"{rp:+.2f}%" if rp is not None else "—"
-                rprice=money(row["Price"]) if pd.notna(row["Price"]) else "Unavailable"
-                cls="up" if rp is not None and rp>=0 else "down"
-                rows.append(f'<div class="terminal-row"><span>{label}<small>{rprice}</small></span><b class="{cls}">{rptext}</b></div>')
-        st.markdown(f"""
-<div class="floating-terminal" aria-label="ATLAS live market terminal">
-  <div class="terminal-head"><div class="terminal-identity"><span class="terminal-icon">A</span><div><b>NIFTY 50 / INDIA</b><small>Benchmark · NSE</small></div></div><span class="terminal-live"><i></i> MARKET FEED</span></div>
-  <div class="terminal-kicker">INDEX LEVEL</div>
-  <div class="terminal-price">{price}</div>
-  <div class="terminal-change {tone}">{delta} &nbsp;·&nbsp; {pct_text} today</div>
-  <div class="terminal-chart-wrap">{spark}</div>
-  <div class="terminal-periods"><span>1D</span><span>1W</span><span class="selected">1M</span><span>3M</span><span>1Y</span></div>
-  <div class="terminal-watch-head">INDIAN INDEX WATCHLIST <span>LIVE QUOTES</span></div>
-  <div class="terminal-row"><span>NIFTY 50<small>{price}</small></span><b class="{tone}">{pct_text}</b></div>
-  {''.join(rows)}
-  <div class="terminal-foot">Third-party market data · May be delayed</div>
-</div>
-""",unsafe_allow_html=True)
+    tape=st.session_state.atlas_quotes.copy()
+    tape=tape[tape["Price"].notna()].copy()
+    tape=tape.drop_duplicates(subset=["Instrument"],keep="first")
+    # Keep benchmark indices first, followed by the largest available equity universe.
+    priority={"NIFTY 50":0,"BANK NIFTY":1,"SENSEX":2}
+    tape["_priority"]=tape["Instrument"].map(priority).fillna(10)
+    tape=tape.sort_values(["_priority","Instrument"],kind="stable")
+    entries=[]
+    for _,row in tape.iterrows():
+        symbol=str(row["Instrument"])
+        value=money(row["Price"])
+        change=float(row["Change %"]) if pd.notna(row["Change %"]) else None
+        change_text=f"{change:+.2f}%" if change is not None else "—"
+        tone="positive" if change is not None and change>=0 else "negative"
+        entries.append(f'<span class="market-tape-item"><b>{symbol}</b><strong>{value}</strong><em class="{tone}">{change_text}</em></span>')
+    if entries:
+        tape_html="".join(entries)
+        st.markdown(f'<div class="atlas-market-tape" role="region" aria-label="Indian market ticker"><div class="market-tape-track"><div class="market-tape-group">{tape_html}</div><div class="market-tape-group" aria-hidden="true">{tape_html}</div></div></div>',unsafe_allow_html=True)
 
 # Global footer, with section navigation
 st.markdown('<div class="footer"><div class="footerline"><span>◈ ATLAS FINANCE · INDIAN EQUITY RESEARCH WORKSPACE</span><span>Independent project · Development stage</span></div><hr><div class="footerline"><span>Market data: Yahoo Finance, third-party and potentially delayed. Verify independently.</span><span>Not investment advice · No order execution · No SEBI registration claimed</span></div></div>',unsafe_allow_html=True)
