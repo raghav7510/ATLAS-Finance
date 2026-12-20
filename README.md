@@ -36,4 +36,4 @@ Install dependencies from `requirements.txt`, then run:
     python -m pytest -q
     streamlit run app.py
 
-The implementation plan and phase exit criteria are in [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md).
+The implementation plan and phase exit criteria are in [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md). The initial cross-sector fundamental screener validation and known limitations are documented in [docs/FUNDAMENTAL_SCREENER_VALIDATION.md](docs/FUNDAMENTAL_SCREENER_VALIDATION.md).
