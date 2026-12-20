@@ -11,6 +11,7 @@ from atlas.universe_registry import load_universe_snapshot, pricing_universe
 from atlas.market_analytics import market_breadth, sector_performance
 from atlas.technical import calculate_indicators
 from atlas.fundamentals import FundamentalsError, YahooFundamentalsProvider, calculate_fundamental_metrics
+from atlas.fundamental_scanner import run_fundamental_scan, filter_fundamental_results, MAX_COMPANIES_PER_RUN
 from atlas.ledger import LedgerError, portfolio_valuation, process_ledger, xirr
 from atlas.scanner import scan_technical_universe
 
@@ -155,6 +156,11 @@ def fetch_portfolio_mark_prices(symbols):
 @st.cache_data(ttl=21600,show_spinner=False)
 def fetch_fundamental_statements(symbol,frequency="annual"):
     return YahooFundamentalsProvider().get_statements(symbol,frequency=frequency)
+
+@st.cache_data(ttl=21600,show_spinner=False)
+def fetch_fundamental_scan(symbol_pairs,frequency="annual"):
+    """Cached, bounded fundamental scan; each company failure is isolated."""
+    return run_fundamental_scan(dict(symbol_pairs),frequency=frequency)
 
 @st.cache_data(ttl=21600,show_spinner=False)
 def fetch_scanner_histories(symbols):
@@ -355,8 +361,8 @@ if "atlas_page" not in st.session_state: st.session_state.atlas_page="Home"
 
 # Header and real navigation
 st.markdown('<div class="brandbar"><div class="brand"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4 35 20 20 36 5 20Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M20 11 28 20 20 29 12 20Z" fill="currentColor" opacity=".95"/><circle cx="20" cy="20" r="2.3" fill="#0b0f16"/></svg></span>ATLAS <small>FINANCE</small></div><div class="meta"><span class="status-dot"></span>THIRD-PARTY DATA &nbsp; / &nbsp; INDIA EQUITIES</div></div>',unsafe_allow_html=True)
-pages=["Home","Stock Intelligence","Fundamental Intelligence","Market Scanners","Portfolio Review","Services","About"]
-navcols=st.columns([0.85,1.15,1.55,1.15,1.15,0.8,0.8])
+pages=["Home","Stock Intelligence","Fundamental Intelligence","Fundamental Screener","Market Scanners","Portfolio Review","Services","About"]
+navcols=st.columns([0.8,1.0,1.25,1.2,1.0,1.0,0.7,0.7])
 for col,p in zip(navcols,pages):
     with col:
         if st.button(p,key="nav_"+p,use_container_width=True,type="primary" if st.session_state.atlas_page==p else "secondary"):
@@ -746,6 +752,110 @@ elif page=="Fundamental Intelligence":
             st.error(f"Fundamental data unavailable for {selected}: {exc}")
     else:
         st.info("No reconciled instruments are available in the current universe snapshot.")
+
+
+elif page=="Fundamental Screener":
+    hero("FUNDAMENTAL SCREENER / BOUNDED DISCOVERY","Find financial patterns. <em>Verify the evidence.</em>","Screen a controlled set of companies using reported annual or quarterly financial statements. Missing metrics remain unavailable; each company retrieval is independently reported.")
+    st.caption("Provider: Yahoo Finance third-party statements. Not verified exchange filings or audited data. This first release is capped at 25 companies per run; provider coverage is not guaranteed.")
+    stock_options={}
+    try:
+        snapshot=load_universe_snapshot()
+        eligible=pricing_universe(snapshot)
+        stock_options={str(row.symbol):str(row.symbol)+".NS" for row in eligible.itertuples(index=False)}
+        st.caption(f"Universe: reconciled NIFTY 500 snapshot dated {snapshot.manifest['snapshot_date']} ({snapshot.freshness}).")
+    except (FileNotFoundError,ValueError,KeyError,OSError):
+        stock_options={symbol:ticker for symbol,ticker in NIFTY50}
+        st.warning("No verified NIFTY 500 snapshot is deployed. Screener universe is restricted to the NIFTY 50 fallback.")
+    if stock_options:
+        f1,f2=st.columns([2,1])
+        with f1:
+            selected_symbols=st.multiselect(
+                "Companies to evaluate (maximum 25)",
+                options=sorted(stock_options),
+                default=[],
+                max_selections=MAX_COMPANIES_PER_RUN,
+                key="atlas_fundamental_scan_symbols",
+                help="Select a focused group. The screener will not automatically request statements for all 500 companies."
+            )
+        with f2:
+            frequency_label=st.selectbox("Reporting frequency",["Annual","Quarterly"],key="atlas_fundamental_scan_frequency")
+        frequency="annual" if frequency_label=="Annual" else "quarterly"
+        st.caption(f"{len(selected_symbols)} selected · maximum {MAX_COMPANIES_PER_RUN} per run · results cached for six hours.")
+        if st.button("Run fundamental scan",type="primary",key="atlas_run_fundamental_scan",disabled=not selected_symbols):
+            pairs=tuple((symbol,stock_options[symbol]) for symbol in selected_symbols)
+            with st.spinner(f"Evaluating {len(pairs)} companies using {frequency} statements…"):
+                try:
+                    scan_results,scan_diagnostics=fetch_fundamental_scan(pairs,frequency)
+                    st.session_state.atlas_fundamental_scan_results=scan_results
+                    st.session_state.atlas_fundamental_scan_diagnostics=scan_diagnostics
+                    st.session_state.atlas_fundamental_scan_frequency=frequency
+                    st.session_state.atlas_fundamental_scan_symbols=list(selected_symbols)
+                    st.session_state.atlas_fundamental_scan_error=""
+                except Exception as exc:
+                    st.session_state.atlas_fundamental_scan_error=str(exc)
+        if st.session_state.get("atlas_fundamental_scan_error"):
+            st.error(f"Fundamental scan failed: {st.session_state.atlas_fundamental_scan_error}")
+        scan_results=st.session_state.get("atlas_fundamental_scan_results",pd.DataFrame())
+        scan_diagnostics=st.session_state.get("atlas_fundamental_scan_diagnostics",pd.DataFrame())
+        if not scan_diagnostics.empty:
+            evaluated=int((scan_diagnostics["Status"]=="Evaluated").sum())
+            unavailable=int((scan_diagnostics["Status"]=="Unavailable").sum())
+            m1,m2,m3=st.columns(3)
+            with m1: metric("REQUESTED",str(len(scan_diagnostics)),"Selected companies")
+            with m2: metric("EVALUATED",str(evaluated),f"{evaluated/max(len(scan_diagnostics),1)*100:.1f}% of requested")
+            with m3: metric("UNAVAILABLE",str(unavailable),"Provider or statement failure")
+            st.subheader("Screening filters")
+            st.caption("Filters are explicit thresholds, not a proprietary quality score. A company with a missing value fails any active filter.")
+            a,b,c=st.columns(3)
+            with a:
+                use_revenue=st.checkbox("Minimum revenue growth",value=False,key="atlas_fs_use_revenue")
+                min_revenue=st.number_input("Revenue growth ≥ %",value=0.0,step=5.0,key="atlas_fs_revenue") if use_revenue else None
+                use_profit=st.checkbox("Minimum net-profit growth",value=False,key="atlas_fs_use_profit")
+                min_profit=st.number_input("Net profit growth ≥ %",value=0.0,step=5.0,key="atlas_fs_profit") if use_profit else None
+            with b:
+                use_ebitda=st.checkbox("Minimum EBITDA margin",value=False,key="atlas_fs_use_ebitda")
+                min_ebitda=st.number_input("EBITDA margin ≥ %",value=10.0,step=1.0,key="atlas_fs_ebitda") if use_ebitda else None
+                use_roe=st.checkbox("Minimum ROE",value=False,key="atlas_fs_use_roe")
+                min_roe=st.number_input("ROE ≥ %",value=15.0,step=1.0,key="atlas_fs_roe") if use_roe else None
+            with c:
+                use_debt=st.checkbox("Maximum debt / equity",value=False,key="atlas_fs_use_debt")
+                max_debt=st.number_input("Debt / equity ≤ x",value=1.0,min_value=0.0,step=0.1,key="atlas_fs_debt") if use_debt else None
+                positive_fcf=st.checkbox("Require positive free cash flow",value=False,key="atlas_fs_positive_fcf")
+            if not scan_results.empty:
+                filtered=filter_fundamental_results(
+                    scan_results,
+                    min_revenue_growth=min_revenue,
+                    min_net_income_growth=min_profit,
+                    min_ebitda_margin=min_ebitda,
+                    min_roe=min_roe,
+                    max_debt_to_equity=max_debt,
+                    require_positive_fcf=positive_fcf,
+                )
+                st.subheader(f"Results · {len(filtered)} companies pass the active filters")
+                st.dataframe(filtered,use_container_width=True,hide_index=True)
+                st.download_button(
+                    "Export filtered results",
+                    filtered.to_csv(index=False).encode("utf-8"),
+                    "atlas-fundamental-screen.csv","text/csv",
+                    key="atlas_fundamental_screen_export"
+                )
+            else:
+                st.warning("No companies returned a usable income statement. Review the diagnostics below.")
+            with st.expander("Company-level coverage diagnostics",expanded=unavailable>0):
+                st.dataframe(scan_diagnostics,use_container_width=True,hide_index=True)
+            with st.expander("Methodology and limitations"):
+                st.markdown("""
+                - Growth uses adjacent returned periods and is only calculated when the prior-period base is positive. Quarterly growth is sequential, not year-on-year.
+                - EBITDA margin, net margin, ROE and debt/equity are shown only when the required reported inputs exist. ROE uses period-end equity, not average equity.
+                - Cash conversion and FCF/net income require positive net income. FCF may be calculated as operating cash flow less absolute capital expenditure when reported FCF is absent.
+                - Generic debt, cash-flow and profitability ratios are not directly comparable across banks, insurers, NBFCs and industrial companies. Sector-specific screening is not included in this release.
+                - Yahoo Finance statement availability, units, consolidation basis and reporting-period coverage can vary. Verify shortlisted figures against company filings.
+                - No composite score, valuation multiple, recommendation, peer ranking or historical backtest is produced.
+                """)
+        else:
+            st.info("Select up to 25 companies and run a scan. No provider requests are made before you press the button.")
+    else:
+        st.info("No eligible instruments are available in the current universe snapshot.")
 
 elif page=="Portfolio Review":
     hero("PORTFOLIO REVIEW / PRIVATE WORKSPACE","Your holdings. <em>Fully examined.</em>","Upload your broker holdings statement and run one analysis. ATLAS validates the file, calculates exposures and identifies the portfolio questions that deserve attention. No fabricated account values.")
