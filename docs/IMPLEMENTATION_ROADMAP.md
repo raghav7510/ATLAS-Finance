@@ -317,7 +317,15 @@ Implemented in the existing Streamlit Portfolio Review workspace:
 - History retrieval is cached for six hours and can be manually refreshed.
 - Scanner output is a rule-based discovery aid, not a recommendation or backtested strategy.
 
-**Still open:** fundamental scanner criteria, valuation filters, liquidity/volume-quality checks, earnings/event scanners, saved scans and reproducibility against historical data snapshots.
+**Fundamental screener increment delivered**
+- Added a deterministic screening engine over the existing statement normalisation and ratio calculations.
+- Each run is capped at 25 explicitly selected companies; there is no automatic 500-company fan-out.
+- Annual and quarterly modes are supported. Provider failures are isolated per company and shown in diagnostics.
+- Results expose reported-period metrics and provider provenance; missing metrics remain unavailable and active filters exclude missing values.
+- UI includes explicit revenue growth, net-profit growth, EBITDA margin, ROE, debt/equity and positive-FCF filters, plus CSV export.
+- Yahoo Finance remains a third-party, unverified statement source. Sector-specific financial screening, valuation filters and composite scoring are not included.
+
+**Still open:** valuation filters, liquidity/volume-quality checks, earnings/event scanners, saved scans and reproducibility against historical data snapshots.
 
 **Scope**
 - Fundamental filters.
