@@ -134,12 +134,19 @@ def _column_key(value):
 
 def import_holdings(raw, mapping=None):
     if raw is None or raw.empty: raise ValueError("The selected worksheet is empty.")
-    x=raw.copy(); original=list(x.columns); norm={c:_column_key(c) for c in original}
+    x=raw.copy()
+    # Broker exports often contain title, account and summary rows above the real table.
+    # Detect a header row from cell contents instead of assuming Excel row 1 is the header.
+    if all(str(c).startswith("Unnamed:") for c in x.columns):
+        x=x.dropna(axis=1,how="all")
+        x.columns=[str(c) for c in x.columns]
+    original=list(x.columns)
+    norm={c:_column_key(c) for c in original}
     aliases={
       "symbol":["symbol","ticker","stock","instrument","tradingsymbol","security","company","companyname","stockname","scrip","scripname","securityname","instrumentname","asset","assetname","nsecode","bsecode","isin"],
-      "quantity":["quantity","qty","shares","units","netquantity","netqty","holdingqty","holdingquantity","totalqty","freequantity","sellablequantity","balanceqty","noofshares","numberofshares"],
+      "quantity":["quantity","qty","shares","units","netquantity","netqty","holdingqty","holdingquantity","totalqty","freequantity","sellablequantity","balanceqty","noofshares","numberofshares","quantityavailable","availablequantity"],
       "avg":["averagecost","avgcost","averageprice","avgprice","buyprice","costprice","purchaseprice","averagebuyprice","buyavgprice","avgpurchaseprice"],
-      "price":["currentprice","ltp","lastprice","marketprice","price","close","closingprice","lasttradedprice"],
+      "price":["currentprice","ltp","lastprice","marketprice","price","close","closingprice","lasttradedprice","previousclosingprice","prevclosingprice"],
       "value":["marketvalue","currentvalue","holdingvalue","value","currentmarketvalue","marketworth"],
       "invested":["investedvalue","costvalue","totalcost","buyvalue","investmentvalue","purchasevalue","investedamount","totalinvestment"]}
     chosen={}
@@ -158,11 +165,15 @@ def import_holdings(raw, mapping=None):
         return pd.to_numeric(text,errors="coerce")
     rows=[]; issues=[]
     for i,(_,r) in enumerate(x.iterrows()):
-        sym=str(r[chosen["symbol"]]).strip().upper(); q=numeric(r[chosen["quantity"]])
+        raw_sym=r[chosen["symbol"]]
+        sym="" if pd.isna(raw_sym) else str(raw_sym).strip().upper()
+        q=numeric(r[chosen["quantity"]])
         def val(k): return numeric(r[chosen[k]]) if chosen.get(k) else np.nan
         avg,price,value,invested=val("avg"),val("price"),val("value"),val("invested")
         if not sym or sym in {"NAN","NONE","TOTAL","GRAND TOTAL","CASH"} or pd.isna(q) or q<=0:
-            issues.append(f"Row {i+2}: invalid/non-position row excluded."); continue
+            if sym and sym not in {"NAN","NONE"}:
+                issues.append(f"Row {i+2}: invalid/non-position row excluded.")
+            continue
         if pd.notna(price) and price>0: mv=q*price
         elif pd.notna(value) and value>0: mv=value
         elif pd.notna(avg) and avg>0: mv=q*avg
@@ -176,6 +187,34 @@ def import_holdings(raw, mapping=None):
         qty=g.Quantity.sum(); mv=g["Market value"].sum(); cv=g["Cost value"].sum(min_count=1)
         out.append({"Symbol":sym,"Quantity":qty,"Average cost":cv/qty if pd.notna(cv) else np.nan,"Current price":mv/qty,"Market value":mv,"Cost value":cv})
     return pd.DataFrame(out),issues
+
+def read_broker_workbook(upload):
+    book=pd.ExcelFile(upload)
+    candidates={}
+    for sheet in book.sheet_names:
+        raw=pd.read_excel(book,sheet_name=sheet,header=None)
+        if raw.empty: continue
+        header_idx=None
+        for idx in range(min(len(raw),60)):
+            cells=[_column_key(v) for v in raw.iloc[idx].tolist() if pd.notna(v)]
+            has_symbol=any(v in {"symbol","ticker","tradingsymbol","stock","security"} for v in cells)
+            has_quantity=any(v in {"quantity","qty","quantityavailable","availablequantity","netqty","netquantity"} for v in cells)
+            if has_symbol and has_quantity:
+                header_idx=idx; break
+        if header_idx is None: continue
+        headers=[]
+        for j,v in enumerate(raw.iloc[header_idx].tolist()):
+            name=str(v).strip() if pd.notna(v) else f"Unused_{j}"
+            headers.append(name)
+        data=raw.iloc[header_idx+1:].copy()
+        data.columns=headers
+        data=data.dropna(how="all")
+        data=data.loc[:,[not str(c).startswith("Unused_") for c in data.columns]]
+        candidates[sheet]=data
+    if not candidates:
+        raise ValueError("No holdings table found. Expected a header row containing Symbol and Quantity/Qty.")
+    preferred=next((name for name in candidates if _column_key(name) in {"equity","combined","holdings","stockholdings"}),next(iter(candidates)))
+    return candidates,preferred
 
 def analyse(h):
     x=h.copy(); x["P&L"]=x["Market value"]-x["Cost value"]; x["Return %"]=x["P&L"]/x["Cost value"]*100
@@ -319,12 +358,11 @@ elif page=="Portfolio Review":
         try:
             if upload.name.lower().endswith(".csv"): raw=pd.read_csv(upload)
             else:
-                book=pd.ExcelFile(upload); sheets={}
-                for sheet in book.sheet_names:
-                    candidate=pd.read_excel(book,sheet_name=sheet)
-                    if not candidate.empty: sheets[sheet]=candidate
-                if not sheets: raise ValueError("No non-empty worksheets found.")
-                sheet_name=st.selectbox("Worksheet",list(sheets),key="atlas_sheet"); raw=sheets[sheet_name]
+                sheets,preferred=read_broker_workbook(upload)
+                sheet_names=list(sheets)
+                default_index=sheet_names.index(preferred)
+                sheet_name=st.selectbox("Worksheet",sheet_names,index=default_index,key="atlas_sheet")
+                raw=sheets[sheet_name]
             st.caption("Columns detected: "+", ".join(map(str,raw.columns)))
             if st.button("Analyse my holdings",type="primary",use_container_width=True):
                 try:
