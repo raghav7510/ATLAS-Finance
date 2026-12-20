@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import math
 from typing import Protocol, runtime_checkable
 
 import pandas as pd
@@ -64,8 +65,8 @@ def normalise_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
         raise MarketDataError("Provider returned duplicate price dates.")
     for column in required:
         data[column] = pd.to_numeric(data[column], errors="coerce")
-    if data[list(required)].isna().any().any():
-        raise MarketDataError("Provider returned missing or non-numeric OHLCV values.")
+    if data[list(required)].isna().any().any() or not data[list(required)].applymap(math.isfinite).all().all():
+        raise MarketDataError("Provider returned missing, non-numeric or non-finite OHLCV values.")
     if "adjusted_close" in data.columns:
         data["adjusted_close"] = pd.to_numeric(data["adjusted_close"], errors="coerce")
     if (data[["open", "high", "low", "close"]] <= 0).any().any():
@@ -98,7 +99,7 @@ def latest_raw_close_prices(histories: dict[str, PriceHistory]) -> dict[str, flo
         if close.empty:
             continue
         value = float(close.iloc[-1])
-        if pd.notna(value) and value > 0 and pd.api.types.is_number(value):
+        if math.isfinite(value) and value > 0:
             prices[str(symbol).strip().upper()] = value
     return prices
 
