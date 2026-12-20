@@ -63,7 +63,7 @@ def normalise_constituent_snapshot(
     source_url: str,
     retrieved_at: str,
     source_name: str = "NSE Indices",
-    expected_count: int | None = 500,
+    expected_count: int | None = None,
 ) -> pd.DataFrame:
     """Return a validated NIFTY 500 membership snapshot with immutable provenance.
 
