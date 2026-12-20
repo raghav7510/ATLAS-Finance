@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from atlas.market_data import MarketDataError, normalise_ohlcv
+from atlas.market_data import (MarketDataError, PriceHistory, DataProvenance, latest_raw_close_prices, normalise_ohlcv)
 
 
 def valid_frame():
@@ -36,6 +36,27 @@ def test_normalise_ohlcv_standardises_columns_and_sorts():
 def test_rejects_invalid_ohlcv(mutate):
     with pytest.raises(MarketDataError):
         normalise_ohlcv(mutate(valid_frame()))
+
+
+def test_rejects_infinite_ohlcv_values():
+    frame = valid_frame()
+    frame.loc[frame.index[0], "Close"] = float("inf")
+    with pytest.raises(MarketDataError, match="non-finite"):
+        normalise_ohlcv(frame)
+
+
+def test_latest_raw_close_does_not_use_adjusted_close():
+    frame = valid_frame().assign(adjusted_close=[95.0, 96.0])
+    history = PriceHistory(
+        symbol="INFY.NS",
+        frame=normalise_ohlcv(frame),
+        provenance=DataProvenance(
+            provider="test", retrieved_at="2026-12-21T00:00:00+00:00",
+            as_of="2026-01-02T00:00:00", data_status="test",
+            is_exchange_authorised=False,
+        ),
+    )
+    assert latest_raw_close_prices({"INFY": history}) == {"INFY": 103.0}
 
 
 def test_rejects_duplicate_dates():
