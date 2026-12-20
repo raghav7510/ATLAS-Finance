@@ -49,7 +49,7 @@ hr{border-color:#263650}
 .footerline{display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}
 .smallnote{font-size:10px;color:#8191aa;line-height:1.7}
 .tag{display:inline-block;border:1px solid #34486b;border-radius:20px;padding:5px 9px;color:#b0c0df;font:9px 'DM Mono';margin:3px 5px 3px 0}
-.floating-pulse{position:fixed;right:22px;bottom:22px;z-index:9999;background:rgba(13,25,42,.96);border:1px solid #526b9b;box-shadow:0 14px 45px #0008;border-radius:13px;padding:12px 15px;min-width:245px;backdrop-filter:blur(16px)}.floating-pulse .fp-head{font:9px 'DM Mono';letter-spacing:.13em;color:#a7baff;margin-bottom:9px}.floating-pulse .fp-row{display:flex;justify-content:space-between;gap:18px;padding:5px 0;border-top:1px solid #263650;font:10px 'DM Mono';color:#dce5f7}.floating-pulse .fp-up{color:#40d6ad}.floating-pulse .fp-down{color:#ff7888}.floating-pulse .fp-foot{font:8px 'DM Mono';color:#8292ad;margin-top:7px}
+.floating-pulse{position:fixed;right:22px;top:92px;bottom:auto;z-index:9999;background:rgba(13,25,42,.96);border:1px solid #526b9b;box-shadow:0 14px 45px #0008;border-radius:13px;padding:12px 15px;min-width:245px;backdrop-filter:blur(16px)}.floating-pulse .fp-head{font:9px 'DM Mono';letter-spacing:.13em;color:#a7baff;margin-bottom:9px}.floating-pulse .fp-row{display:flex;justify-content:space-between;gap:18px;padding:5px 0;border-top:1px solid #263650;font:10px 'DM Mono';color:#dce5f7}.floating-pulse .fp-up{color:#40d6ad}.floating-pulse .fp-down{color:#ff7888}.floating-pulse .fp-foot{font:8px 'DM Mono';color:#8292ad;margin-top:7px}
 </style>
 <link rel="stylesheet" href="app/static/atlas.css">
 """,unsafe_allow_html=True)
@@ -179,15 +179,21 @@ if "atlas_holdings" not in st.session_state:
 if "atlas_page" not in st.session_state: st.session_state.atlas_page="Home"
 
 # Header and real navigation
-st.markdown('<div class="brandbar"><div class="brand"><span class="brand-mark">◈</span>ATLAS <small>FINANCE</small></div><div class="meta"><span class="live-dot"></span>RESEARCH WORKSTATION &nbsp; / &nbsp; INDIA EQUITIES</div></div>',unsafe_allow_html=True)
-pages=["Home","Market Monitor","Portfolio Review","Services","About","Terms"]
-navcols=st.columns([1,1.25,1.35,1,0.8,0.8])
+st.markdown('<div class="brandbar"><div class="brand"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4 35 20 20 36 5 20Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M20 11 28 20 20 29 12 20Z" fill="currentColor" opacity=".95"/><circle cx="20" cy="20" r="2.3" fill="#0b0f16"/></svg></span>ATLAS <small>FINANCE</small></div><div class="meta"><span class="live-dot"></span>RESEARCH WORKSTATION &nbsp; / &nbsp; INDIA EQUITIES</div></div>',unsafe_allow_html=True)
+pages=["Home","Portfolio Review","Services","About"]
+navcols=st.columns([1.15,1.35,1,0.9])
 for col,p in zip(navcols,pages):
     with col:
         if st.button(p,key="nav_"+p,use_container_width=True,type="primary" if st.session_state.atlas_page==p else "secondary"):
             st.session_state.atlas_page=p
             st.rerun()
 page=st.session_state.atlas_page
+if page=="Market Monitor":
+    page="Home"
+    st.session_state.atlas_page="Home"
+if page in {"Terms","Legal"}:
+    page="About"
+    st.session_state.atlas_page="About"
 
 # Common portfolio metrics
 holdings,total=analyse(st.session_state.atlas_holdings.copy())
@@ -202,91 +208,95 @@ else:
     topname=str(holdings.iloc[0]["Symbol"])
 
 if page=="Home":
-    hero("INDEPENDENT EQUITY RESEARCH WORKSPACE","Research with <em>discipline.</em>","ATLAS brings Indian market context, portfolio diagnostics and structured research into one focused workspace. Understand the market. Review your holdings. Make your own decisions with better evidence.")
-    a,b,c=st.columns([1,1,1])
-    with a:
-        metric("MARKET COVERAGE","NIFTY 50","Benchmark + constituent watchlist")
-    with b:
-        metric("PORTFOLIO TOOLS","6 modules","Import · Allocation · P&L · Risk review")
-    with c:
-        metric("RESEARCH APPROACH","Evidence-led","Transparent methods and limitations")
-    st.markdown("")
-    heading("Market, in context","A concise view of benchmark performance and the stocks that drive Indian equity indices.")
-    try:
-        quotes=fetch_market_quotes()
-        idx=quotes[quotes["Instrument"].isin(["NIFTY 50","BANK NIFTY","SENSEX"])]
-        cols=st.columns(3)
-        for col,(_,r) in zip(cols,idx.iterrows()):
-            with col:
-                val=money(r.Price) if pd.notna(r.Price) else "Unavailable"
-                change=f'{r["Change"]:+,.2f} ({r["Change %"]:+.2f}%)' if pd.notna(r["Change"]) else "Feed unavailable"
-                metric(r["Instrument"],val,change)
-        st.caption("Indicative market quotes sourced through Yahoo Finance. Intraday availability and delays vary by instrument and exchange.")
-    except Exception as e:
-        st.warning(f"Market feed could not be loaded: {e}. Open Market Monitor to retry.")
-    st.markdown("")
-    left,right=st.columns([1.2,1])
-    with left:
-        panel_open("THE ATLAS WORKFLOW","From market noise to a repeatable process")
-        st.markdown("**01 / Observe** — Follow benchmarks, sector proxies and constituent performance.  \n**02 / Measure** — Import holdings and calculate portfolio exposures.  \n**03 / Investigate** — Identify concentration, data gaps and areas requiring deeper research.  \n**04 / Review** — Use a consistent checklist instead of ad-hoc reactions.")
-        panel_close()
-    with right:
-        panel_open("DESIGNED FOR","Investors who want to do the work")
-        st.markdown("ATLAS is a research and analytics workspace for self-directed market participants, finance students and analysts. It is not a broker, exchange or investment adviser.")
-        panel_close()
-    heading("Explore the workspace")
-    cards=st.columns(3)
-    for col,(num,title,desc,target) in zip(cards,[("01","Market Monitor","Track NIFTY 50, Bank Nifty, Sensex and constituent moves.","Market Monitor"),("02","Portfolio Review","Import holdings and inspect allocation, returns and concentration.","Portfolio Review"),("03","Services","Explore the analytical workflows available in ATLAS.","Services")]):
-        with col:
-            panel_open("WORKSPACE / "+num,title); st.markdown(desc); panel_close()
-            if st.button("Explore "+title+" →",key="home_"+num,use_container_width=True):
-                st.session_state.atlas_page=target; st.rerun()
-    st.markdown('<div class="smallnote">Market data is indicative and may be delayed. Portfolio analytics depend on the quality and completeness of uploaded data.</div>',unsafe_allow_html=True)
-
-elif page=="Market Monitor":
-    hero("MARKET MONITOR / INDIA","See the market <em>as it moves.</em>","Benchmark dashboard and NIFTY 50 constituent monitor. Quotes are fetched from Yahoo Finance; this is an indicative third-party feed, not an exchange-authorised real-time terminal.")
-    if st.button("Refresh market data",type="primary"):
-        fetch_market_quotes.clear()
+    hero("INDEPENDENT EQUITY RESEARCH WORKSPACE","See the whole market. <em>Think in context.</em>","A focused Indian-equity research terminal for market breadth, constituent moves and portfolio decisions. Follow the data, understand the exposures and investigate what changed.")
+    # Market overview is deliberately part of Home; no separate market page.
+    heading("Market, in context","Benchmark performance and constituent-level movement in one view.")
     with st.spinner("Retrieving available market quotes…"):
         try:
             quotes=fetch_market_quotes()
+            st.session_state.atlas_quotes=quotes
         except Exception as e:
             quotes=pd.DataFrame()
-            st.error(f"Market data provider is unavailable: {e}")
+            st.warning(f"Market feed unavailable: {e}. Retry when the provider is available.")
     if not quotes.empty:
-        indices=quotes[quotes["Instrument"].isin(["NIFTY 50","BANK NIFTY","SENSEX"])]
+        idx=quotes[quotes["Instrument"].isin(["NIFTY 50","BANK NIFTY","SENSEX"])]
         cols=st.columns(3)
-        for col,(_,r) in zip(cols,indices.iterrows()):
+        for col,label in zip(cols,["NIFTY 50","BANK NIFTY","SENSEX"]):
             with col:
-                change=f'{r["Change"]:+,.2f} · {r["Change %"]:+.2f}%' if pd.notna(r["Change"]) else "Change unavailable"
-                metric(r["Instrument"],money(r.Price) if pd.notna(r.Price) else "Unavailable",change)
+                match=idx[idx["Instrument"]==label]
+                if len(match):
+                    row=match.iloc[0]
+                    val=money(row.Price) if pd.notna(row.Price) else "Unavailable"
+                    change=f'{row["Change"]:+,.2f} · {row["Change %"]:+.2f}%' if pd.notna(row["Change"]) else "Change unavailable"
+                    metric(label,val,change)
+        st.caption("Indicative third-party quotes. Availability and delays vary; these are not exchange-authorised real-time prices.")
+        usable=quotes[~quotes["Instrument"].isin(["NIFTY 50","BANK NIFTY","SENSEX"])].copy()
+        usable["Status"]=np.where(usable.Price.notna(),"Quote available","Unavailable")
+        usable=usable.sort_values("Change %",ascending=False,na_position="last")
+        q1,q2,q3,q4=st.columns(4)
+        with q1: metric("UNIVERSE","NIFTY 50","Constituent watchlist")
+        with q2: metric("QUOTES AVAILABLE",str(int(usable.Price.notna().sum())), "Provider returned a price")
+        with q3: metric("UNAVAILABLE",str(int(usable.Price.isna().sum())),"No usable quote")
+        with q4:
+            latest=usable["As of"].dropna()
+            metric("LATEST OBSERVATION",latest.max().strftime("%d %b · %H:%M") if not latest.empty else "Unavailable","Provider timestamp")
         st.markdown("")
-        good=quotes[~quotes["Instrument"].isin(["NIFTY 50","BANK NIFTY","SENSEX"])].copy()
-        good["Status"]=np.where(good.Price.notna(),"Quote available","Unavailable")
-        good=good.sort_values("Change %",ascending=False,na_position="last")
-        c1,c2,c3=st.columns(3)
-        with c1: metric("CONSTITUENTS",str(len(good)),"NIFTY 50 universe")
-        with c2: metric("QUOTES AVAILABLE",str(int(good.Price.notna().sum())),"Provider returned a price")
-        with c3: metric("UNAVAILABLE",str(int(good.Price.isna().sum())),"No usable quote returned")
-        tab1,tab2=st.tabs(["Constituent performance","All instruments"])
+        tab1,tab2,tab3=st.tabs(["Market breadth","Constituent table","Leaders & laggards"])
         with tab1:
-            st.dataframe(good[["Instrument","Price","Change","Change %","As of","Status"]].style.format({"Price":"₹{:,.2f}","Change":"{:+,.2f}","Change %":"{:+.2f}%"}),use_container_width=True,hide_index=True)
+            valid=usable.dropna(subset=["Change %"])
+            if not valid.empty:
+                adv=int((valid["Change %"]>0).sum()); dec=int((valid["Change %"]<0).sum()); unchanged=int((valid["Change %"]==0).sum())
+                b1,b2,b3=st.columns(3)
+                with b1: metric("ADVANCING",str(adv),"Positive daily change")
+                with b2: metric("DECLINING",str(dec),"Negative daily change")
+                with b3: metric("UNCHANGED",str(unchanged),"No daily change")
+                breadth=valid.sort_values("Change %")
+                fig=px.bar(breadth,x="Change %",y="Instrument",orientation="h",color="Change %",color_continuous_scale=["#d97780","#52627b","#36b995"])
+                fig.update_layout(template="plotly_dark",paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",height=900,margin=dict(l=8,r=8,t=15,b=10),coloraxis_showscale=False,xaxis_title="Daily change (%)",yaxis_title=None)
+                st.plotly_chart(fig,use_container_width=True)
+            else: st.info("Constituent changes are not available from the provider right now.")
         with tab2:
-            st.dataframe(quotes.style.format({"Price":"₹{:,.2f}","Change":"{:+,.2f}","Change %":"{:+.2f}%"}),use_container_width=True,hide_index=True)
-        usable=good.dropna(subset=["Change %"])
-        if not usable.empty:
-            heading("Constituent leaders and laggards","Sorted by latest available daily percentage change. This is not a buy/sell ranking.")
-            leaders=usable.head(8); laggards=usable.tail(8).sort_values("Change %")
-            a,b=st.columns(2)
-            with a:
-                panel_open("RELATIVE STRENGTH","Top performers")
-                st.dataframe(leaders[["Instrument","Price","Change %"]].style.format({"Price":"₹{:,.2f}","Change %":"{:+.2f}%"}),use_container_width=True,hide_index=True); panel_close()
-            with b:
-                panel_open("RELATIVE WEAKNESS","Bottom performers")
-                st.dataframe(laggards[["Instrument","Price","Change %"]].style.format({"Price":"₹{:,.2f}","Change %":"{:+.2f}%"}),use_container_width=True,hide_index=True); panel_close()
-        st.caption("Quote timestamps are shown in the table. Provider history may be delayed, stale, incomplete or unavailable outside market hours. Yahoo Finance is not an official exchange feed.")
+            st.dataframe(usable[["Instrument","Price","Change","Change %","As of","Status","Feed"]].style.format({"Price":"₹{:,.2f}","Change":"{:+,.2f}","Change %":"{:+.2f}%"}),use_container_width=True,hide_index=True)
+        with tab3:
+            valid=usable.dropna(subset=["Change %"])
+            if not valid.empty:
+                leaders=valid.nlargest(8,"Change %"); laggards=valid.nsmallest(8,"Change %")
+                left,right=st.columns(2)
+                with left:
+                    panel_open("RELATIVE STRENGTH","Top performers")
+                    st.dataframe(leaders[["Instrument","Price","Change %"]].style.format({"Price":"₹{:,.2f}","Change %":"{:+.2f}%"}),use_container_width=True,hide_index=True)
+                    panel_close()
+                with right:
+                    panel_open("RELATIVE WEAKNESS","Bottom performers")
+                    st.dataframe(laggards[["Instrument","Price","Change %"]].style.format({"Price":"₹{:,.2f}","Change %":"{:+.2f}%"}),use_container_width=True,hide_index=True)
+                    panel_close()
+            else: st.info("No constituent change data available.")
+        if st.button("Refresh market data",type="primary",key="home_refresh"):
+            fetch_market_quotes.clear()
+            st.rerun()
     else:
-        st.warning("No quotes were returned. Try again later; do not substitute sample prices for live market data.")
+        st.info("Market quotes are unavailable at the moment. No sample prices are substituted.")
+    heading("Your research workspace","Start with market context, then review your own holdings and risk.")
+    a,b,c=st.columns(3)
+    with a:
+        panel_open("01 / PORTFOLIO","Review your holdings")
+        st.markdown("Import a broker statement, validate positions and inspect allocation, P&L and concentration.")
+        if st.button("Analyse portfolio",key="home_portfolio",use_container_width=True):
+            st.session_state.atlas_page="Portfolio Review"; st.rerun()
+        panel_close()
+    with b:
+        panel_open("02 / SERVICES","Research capabilities")
+        st.markdown("Understand available tools, analytical methods and the modules still on the roadmap.")
+        if st.button("Explore services",key="home_services",use_container_width=True):
+            st.session_state.atlas_page="Services"; st.rerun()
+        panel_close()
+    with c:
+        panel_open("03 / ABOUT","How ATLAS works")
+        st.markdown("Review the product principles, data limitations and independent research approach.")
+        if st.button("About ATLAS",key="home_about",use_container_width=True):
+            st.session_state.atlas_page="About"; st.rerun()
+        panel_close()
+    st.markdown('<div class="smallnote">Market data is indicative and may be delayed. Portfolio analytics depend on the quality and completeness of uploaded data.</div>',unsafe_allow_html=True)
 
 elif page=="Portfolio Review":
     hero("PORTFOLIO REVIEW / PRIVATE WORKSPACE","Your holdings. <em>Fully examined.</em>","Upload your broker holdings statement and run one analysis. ATLAS validates the file, calculates exposures and identifies the portfolio questions that deserve attention. No fabricated account values.")
