@@ -126,5 +126,6 @@ def test_rejects_wrong_constituent_count_after_download():
             "https://example.com/list.csv",
             snapshot_date="2026-12-01",
             source_name="Test",
+            expected_count=500,
             session=session,
         )
