@@ -33,6 +33,8 @@ class LedgerResult:
     realised_pnl: float
     dividend_income: float
     cash_balance: float
+    minimum_cash_balance: float
+    minimum_cash_date: pd.Timestamp | None
     external_flows: pd.DataFrame
 
 
@@ -91,6 +93,8 @@ def process_ledger(frame: pd.DataFrame) -> LedgerResult:
     realised = 0.0
     dividends = 0.0
     cash = 0.0
+    minimum_cash = 0.0
+    minimum_cash_date = None
     external_rows = []
     details = []
 
@@ -141,6 +145,10 @@ def process_ledger(frame: pd.DataFrame) -> LedgerResult:
                 "realised_pnl": net_proceeds - cost_released,
             })
 
+        if cash < minimum_cash:
+            minimum_cash = cash
+            minimum_cash_date = pd.Timestamp(row.date)
+
     positions = []
     for symbol, symbol_lots in sorted(lots.items()):
         qty = sum(lot[0] for lot in symbol_lots)
@@ -157,6 +165,8 @@ def process_ledger(frame: pd.DataFrame) -> LedgerResult:
         realised_pnl=float(realised),
         dividend_income=float(dividends),
         cash_balance=float(cash),
+        minimum_cash_balance=float(minimum_cash),
+        minimum_cash_date=minimum_cash_date,
         external_flows=external_flows,
     )
 
