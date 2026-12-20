@@ -22,7 +22,7 @@ def fetch_constituent_snapshot(
     *,
     snapshot_date: str,
     source_name: str,
-    expected_count: int | None = 500,
+    expected_count: int | None = None,
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
     session: Any = None,
 ):
