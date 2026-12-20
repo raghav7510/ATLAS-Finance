@@ -74,15 +74,15 @@ _MONTHS = {
 def _dates_in_quote(quote: str) -> set[pd.Timestamp]:
     """Extract unambiguous full dates; ignore month/day references without a year."""
     found: set[pd.Timestamp] = set()
-    for match in re.finditer(r"\\b(20\\d{2})-(0[1-9]|1[0-2])-([0-2]\\d|3[01])\\b", quote):
+    for match in re.finditer(r"\b(20\d{2})-(0[1-9]|1[0-2])-([0-2]\d|3[01])\b", quote):
         try:
             found.add(pd.Timestamp(match.group(0)))
         except ValueError:
             pass
     month_names = "|".join(sorted(_MONTHS, key=len, reverse=True))
     patterns = (
-        rf"\\b(\\d{{1,2}})\\s+({month_names})[,]?\\s+(20\\d{{2}})\\b",
-        rf"\\b({month_names})\\s+(\\d{{1,2}})[,]?\\s+(20\\d{{2}})\\b",
+        rf"\b(\d{{1,2}})\s+({month_names})[,]?\s+(20\d{{2}})\b",
+        rf"\b({month_names})\s+(\d{{1,2}})[,]?\s+(20\d{{2}})\b",
     )
     for pattern in patterns:
         for match in re.finditer(pattern, quote, flags=re.IGNORECASE):
