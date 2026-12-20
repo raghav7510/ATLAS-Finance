@@ -158,9 +158,15 @@ def fetch_fundamental_statements(symbol,frequency="annual"):
     return YahooFundamentalsProvider().get_statements(symbol,frequency=frequency)
 
 @st.cache_data(ttl=21600,show_spinner=False)
-def fetch_fundamental_scan(symbol_pairs,frequency="annual"):
+def fetch_fundamental_scan(symbol_pairs,frequency="annual",metadata_rows=()):
     """Cached, bounded fundamental scan; each company failure is isolated."""
-    return run_fundamental_scan(dict(symbol_pairs),frequency=frequency)
+    metadata={
+        symbol: {"Sector": sector, "Industry": industry}
+        for symbol, sector, industry in metadata_rows
+    }
+    return run_fundamental_scan(
+        dict(symbol_pairs), frequency=frequency, company_metadata=metadata
+    )
 
 @st.cache_data(ttl=21600,show_spinner=False)
 def fetch_scanner_histories(symbols):
@@ -758,14 +764,34 @@ elif page=="Fundamental Screener":
     hero("FUNDAMENTAL SCREENER / BOUNDED DISCOVERY","Find financial patterns. <em>Verify the evidence.</em>","Screen a controlled set of companies using reported annual or quarterly financial statements. Missing metrics remain unavailable; each company retrieval is independently reported.")
     st.caption("Provider: Yahoo Finance third-party statements. Not verified exchange filings or audited data. This first release is capped at 25 companies per run; provider coverage is not guaranteed.")
     stock_options={}
+    stock_metadata={}
     try:
         snapshot=load_universe_snapshot()
         eligible=pricing_universe(snapshot)
         stock_options={str(row.symbol):str(row.symbol)+".NS" for row in eligible.itertuples(index=False)}
+        stock_metadata={
+            str(row.symbol): (
+                str(getattr(row,"sector","") or ""),
+                str(getattr(row,"industry","") or ""),
+            )
+            for row in eligible.itertuples(index=False)
+        }
         st.caption(f"Universe: reconciled NIFTY 500 snapshot dated {snapshot.manifest['snapshot_date']} ({snapshot.freshness}).")
     except (FileNotFoundError,ValueError,KeyError,OSError):
         stock_options={symbol:ticker for symbol,ticker in NIFTY50}
-        st.warning("No verified NIFTY 500 snapshot is deployed. Screener universe is restricted to the NIFTY 50 fallback.")
+        bank_symbols={"AXISBANK","HDFCBANK","ICICIBANK","INDUSINDBK","KOTAKBANK"}
+        nbfc_symbols={"BAJFINANCE","BAJAJFINSV","CHOLAFIN","JIOFIN"}
+        insurer_symbols={"HDFCLIFE","SBILIFE"}
+        for symbol in stock_options:
+            if symbol in bank_symbols:
+                stock_metadata[symbol]=("Financial Services","Private Sector Bank")
+            elif symbol in nbfc_symbols:
+                stock_metadata[symbol]=("Financial Services","Non Banking Financial Company (NBFC)")
+            elif symbol in insurer_symbols:
+                stock_metadata[symbol]=("Financial Services","Life Insurance")
+            else:
+                stock_metadata[symbol]=("","")
+        st.warning("No verified NIFTY 500 snapshot is deployed. Screener universe is restricted to the NIFTY 50 fallback; fallback financial classifications are explicit, other instruments remain unclassified.")
     if stock_options:
         f1,f2=st.columns([2,1])
         with f1:
@@ -783,9 +809,13 @@ elif page=="Fundamental Screener":
         st.caption(f"{len(selected_symbols)} selected · maximum {MAX_COMPANIES_PER_RUN} per run · results cached for six hours.")
         if st.button("Run fundamental scan",type="primary",key="atlas_run_fundamental_scan",disabled=not selected_symbols):
             pairs=tuple((symbol,stock_options[symbol]) for symbol in selected_symbols)
+            metadata_rows=tuple(
+                (symbol, *stock_metadata.get(symbol, ("","")))
+                for symbol in selected_symbols
+            )
             with st.spinner(f"Evaluating {len(pairs)} companies using {frequency} statements…"):
                 try:
-                    scan_results,scan_diagnostics=fetch_fundamental_scan(pairs,frequency)
+                    scan_results,scan_diagnostics=fetch_fundamental_scan(pairs,frequency,metadata_rows)
                     st.session_state.atlas_fundamental_scan_results=scan_results
                     st.session_state.atlas_fundamental_scan_diagnostics=scan_diagnostics
                     st.session_state.atlas_fundamental_scan_symbols=list(selected_symbols)
@@ -803,8 +833,23 @@ elif page=="Fundamental Screener":
             with m1: metric("REQUESTED",str(len(scan_diagnostics)),"Selected companies")
             with m2: metric("EVALUATED",str(evaluated),f"{evaluated/max(len(scan_diagnostics),1)*100:.1f}% of requested")
             with m3: metric("UNAVAILABLE",str(unavailable),"Provider or statement failure")
-            st.subheader("Screening filters")
-            st.caption("Filters are explicit thresholds, not a proprietary quality score. A company with a missing value fails any active filter.")
+            st.subheader("Sector-aware screening")
+            groups=sorted(scan_results["Screening group"].dropna().unique().tolist()) if "Screening group" in scan_results else ["unclassified"]
+            group_labels={
+                "non_financial":"Non-financial operating companies",
+                "bank":"Banks","nbfc":"NBFCs","insurance":"Insurance",
+                "other_financial":"Other financial institutions",
+                "unclassified":"Unclassified (limited filters)",
+            }
+            selected_groups=st.multiselect(
+                "Business groups to include",
+                options=groups,
+                default=groups,
+                format_func=lambda value: group_labels.get(value,value),
+                key="atlas_fs_groups",
+            )
+            group_results=scan_results.loc[scan_results["Screening group"].isin(selected_groups)].copy()
+            st.caption("Filters are explicit thresholds, not a proprietary quality score. Sector-inapplicable metrics are excluded rather than treated as zero.")
             a,b,c=st.columns(3)
             with a:
                 use_revenue=st.checkbox("Minimum revenue growth",value=False,key="atlas_fs_use_revenue")
@@ -820,9 +865,9 @@ elif page=="Fundamental Screener":
                 use_debt=st.checkbox("Maximum debt / equity",value=False,key="atlas_fs_use_debt")
                 max_debt=st.number_input("Debt / equity ≤ x",value=1.0,min_value=0.0,step=0.1,key="atlas_fs_debt") if use_debt else None
                 positive_fcf=st.checkbox("Require positive free cash flow",value=False,key="atlas_fs_positive_fcf")
-            if not scan_results.empty:
+            if not group_results.empty:
                 filtered=filter_fundamental_results(
-                    scan_results,
+                    group_results,
                     min_revenue_growth=min_revenue,
                     min_net_income_growth=min_profit,
                     min_ebitda_margin=min_ebitda,
@@ -832,6 +877,20 @@ elif page=="Fundamental Screener":
                 )
                 st.subheader(f"Results · {len(filtered)} companies pass the active filters")
                 st.dataframe(filtered,use_container_width=True,hide_index=True)
+                if use_ebitda or use_debt or positive_fcf:
+                    excluded_groups=sorted(
+                        set(group_results["Screening group"])
+                        - {
+                            group for group in set(group_results["Screening group"])
+                            if (
+                                (not use_ebitda or "EBITDA margin %" in __import__("atlas.sector_screening",fromlist=["applicable_metrics"]).applicable_metrics(group))
+                                and (not use_debt or "Debt / equity" in __import__("atlas.sector_screening",fromlist=["applicable_metrics"]).applicable_metrics(group))
+                                and (not positive_fcf or "Positive free cash flow" in __import__("atlas.sector_screening",fromlist=["applicable_metrics"]).applicable_metrics(group))
+                            )
+                        }
+                    )
+                    if excluded_groups:
+                        st.info("Some selected business groups were excluded from one or more active filters because those metrics are not applicable: "+", ".join(excluded_groups)+".")
                 st.download_button(
                     "Export filtered results",
                     filtered.to_csv(index=False).encode("utf-8"),
