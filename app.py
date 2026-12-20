@@ -14,7 +14,7 @@ from atlas.fundamentals import FundamentalsError, YahooFundamentalsProvider, cal
 from atlas.fundamental_scanner import run_fundamental_scan, filter_fundamental_results, MAX_COMPANIES_PER_RUN
 from atlas.sector_screening import applicable_metrics
 from atlas.financial_sector import calculate_bank_metrics, calculate_nbfc_metrics, filter_banks, filter_nbfcs, FinancialSectorError
-from atlas.operating_metrics import normalise_operating_metrics, latest_observations, OperatingMetricError
+from atlas.operating_metrics import normalise_operating_metrics, latest_observations, comparable_observations, OperatingMetricError
 from atlas.ledger import LedgerError, portfolio_valuation, process_ledger, xirr
 from atlas.scanner import scan_technical_universe
 
@@ -1018,7 +1018,7 @@ elif page=="Fundamental Screener":
 
     st.divider()
     st.subheader("Import filing-linked operating metrics")
-    st.caption("Import a raw JSON response exported from the connected structured-data source. This path retains each filing observation's metric ID, reporting date, scope, basis, source quote, source filing reference and confidence. It quarantines stale, unsupported, ambiguous-unit or weak-evidence observations.")
+    st.caption("Import a raw JSON response exported from the connected structured-data source. This path retains each filing observation's metric ID, reporting date, scope, basis, source quote, source filing reference and confidence. It quarantines stale, unsupported, ambiguous-unit, date-conflicted or weak-evidence observations.")
     operating_upload = st.file_uploader(
         "Upload structured operating-metrics JSON",
         type=["json"], key="atlas_operating_metrics_json",
@@ -1058,6 +1058,12 @@ elif page=="Fundamental Screener":
         st.markdown("**Latest filing-linked observations**")
         latest_data = latest_observations(operating_data)
         st.dataframe(latest_data, use_container_width=True, hide_index=True)
+        comparable_data = comparable_observations(latest_data)
+        st.markdown("**Strict cross-company comparable observations**")
+        if comparable_data.empty:
+            st.info("No cross-company groups currently pass the strict gate. ATLAS requires matching period end, unit, frequency, scope, basis, book, loan base and asset base; unspecified dimensions are excluded.")
+        else:
+            st.dataframe(comparable_data, use_container_width=True, hide_index=True)
         st.download_button(
             "Export normalized operating metrics",
             operating_data.to_csv(index=False).encode("utf-8"),
