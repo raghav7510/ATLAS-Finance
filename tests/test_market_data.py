@@ -48,3 +48,35 @@ def test_rejects_duplicate_dates():
 def test_rejects_empty_provider_response():
     with pytest.raises(MarketDataError, match="no price"):
         normalise_ohlcv(pd.DataFrame())
+
+
+def test_batch_provider_validates_and_returns_available_symbols(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from atlas.market_data import YahooFinanceProvider
+
+    index = pd.to_datetime(["2026-12-18", "2026-12-19"])
+    columns = pd.MultiIndex.from_product(
+        [["ALPHA.NS", "BETA.NS"], ["Open", "High", "Low", "Close", "Volume"]]
+    )
+    data = pd.DataFrame(
+        [
+            [100, 103, 99, 102, 1000, 200, 205, 198, 203, 2000],
+            [102, 105, 101, 104, 1100, 203, 208, 202, 206, 2100],
+        ],
+        index=index,
+        columns=columns,
+    )
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(download=lambda *args, **kwargs: data))
+
+    result = YahooFinanceProvider().get_batch_history(["ALPHA.NS", "BETA.NS", "ALPHA.NS"])
+    assert set(result) == {"ALPHA.NS", "BETA.NS"}
+    assert result["ALPHA.NS"].frame["close"].tolist() == [102, 104]
+    assert result["BETA.NS"].provenance.is_exchange_authorised is False
+
+
+def test_batch_provider_returns_empty_when_no_symbols(monkeypatch):
+    from atlas.market_data import YahooFinanceProvider
+
+    assert YahooFinanceProvider().get_batch_history([]) == {}
