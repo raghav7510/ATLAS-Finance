@@ -33,6 +33,17 @@ def test_fifo_realised_pnl_and_open_position_cost_basis():
     assert result.cash_balance == pytest.approx(10000 - 1010 - 600 + 1555)
 
 
+def test_ledger_exposes_temporary_cash_shortfall_even_if_later_funded():
+    frame = ledger([
+        ["2026-01-01", "BUY", "INFY", 2, 100, 0, 0, np.nan],
+        ["2026-01-02", "DEPOSIT", "", np.nan, np.nan, 0, 0, 500],
+    ])
+    result = process_ledger(frame)
+    assert result.cash_balance == pytest.approx(300)
+    assert result.minimum_cash_balance == pytest.approx(-200)
+    assert result.minimum_cash_date == pd.Timestamp("2026-01-01")
+
+
 def test_sell_cannot_exceed_available_quantity():
     frame = ledger([
         ["2026-01-01", "BUY", "TCS", 2, 100, 0, 0, np.nan],
