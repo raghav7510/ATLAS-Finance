@@ -198,6 +198,30 @@ Do not create all directories as empty placeholders. Add each module when its fi
 - Every returned quote has a provider, timestamp and freshness status.
 - No provider-specific fields leak into the UI contract.
 
+
+### Phase 1 implementation status — 20 December 2026
+
+Implemented and covered by regression tests:
+- NIFTY 500 constituent snapshot normalisation with source hash, retrieval timestamp and effective date.
+- HTTPS constituent-source adapter and atomic snapshot/manifest persistence.
+- Canonical NSE security-master normalisation using ISIN as the primary identity.
+- Strict constituent reconciliation: a supplied ISIN is authoritative; symbol+series fallback is permitted only when the constituent ISIN is absent.
+- Reproducible build command: `python -m atlas.universe_build --constituents <csv> --security-master <csv> --snapshot-date YYYY-MM-DD --retrieved-at <timezone-aware-ISO> --constituent-source-url <https-url> --master-source-url <https-url>`.
+- Output includes the joined 500-member universe, normalized security master, unresolved/ambiguous report and JSON provenance manifest. Unresolved rows are retained.
+
+Initial source-file validation:
+- Uploaded constituent snapshot: 500 rows and 500 unique symbols.
+- Uploaded NSE equity master: 2,658 rows.
+- 497 constituent records matched by symbol+series with exact ISIN agreement.
+- Three `RR` REIT constituents (BAGMANE, BIRET and EMBASSY) are not in the supplied equity-only master and remain unresolved. They require the appropriate REIT/security segment master; do not infer their identity from symbol alone.
+- The source snapshot also contains one `BE` constituent, which is represented in the supplied master.
+
+Provider evaluation:
+- DalalOS connection is working. Its freshness endpoint reported no globally stale jobs at the check time, but surfaced warnings and several dataset quality states marked invalid/degraded, including financials, quotes and price history. DalalOS must therefore be integrated by dataset with per-response freshness/provenance checks, not treated as uniformly clean or uniformly real-time.
+- DalalOS quote documentation identifies its quote endpoint as end-of-day, not live intraday. This aligns with the current delayed/EOD product baseline.
+
+**Remaining Phase 1 gate:** obtain and validate the missing REIT segment master, run the build against the uploaded production files, and verify all CI checks before connecting the universe to the application UI.
+
 ### Phase 2 — Market data and Home terminal
 
 **Scope**
