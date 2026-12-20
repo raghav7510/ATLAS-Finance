@@ -128,12 +128,14 @@ def test_yahoo_provider_uses_quarterly_statement_properties(monkeypatch):
     calls = []
 
     class FakeTicker:
-        financials = pd.DataFrame()
-        balance_sheet = pd.DataFrame()
-        cashflow = pd.DataFrame()
-        quarterly_financials = income
-        quarterly_balance_sheet = balance
-        quarterly_cashflow = cashflow_frame
+        pass
+
+    FakeTicker.financials = pd.DataFrame()
+    FakeTicker.balance_sheet = pd.DataFrame()
+    FakeTicker.cashflow = pd.DataFrame()
+    FakeTicker.quarterly_financials = income
+    FakeTicker.quarterly_balance_sheet = balance
+    FakeTicker.quarterly_cashflow = cashflow_frame
 
     def fake_ticker(symbol):
         calls.append(symbol)
