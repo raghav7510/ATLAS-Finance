@@ -1,5 +1,9 @@
 # ATLAS Finance
 
+## Product roadmap
+
+The current product direction and repository audit are documented in [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md). The approved baseline is NIFTY 500 coverage, hybrid data, delayed/end-of-day market data initially, and the existing Streamlit application architecture. The existing dark navy and blue ATLAS visual identity is retained.
+
 ATLAS Finance is a Streamlit-hosted Indian equity research and portfolio intelligence workspace.
 
 ## Deployment
