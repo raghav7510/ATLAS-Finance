@@ -103,13 +103,13 @@ def test_price_validation_reports_bad_rows_instead_of_silently_dropping():
 
 
 def test_load_prices_csv_rejects_invalid_rows():
-    raw = StringIO("date,symbol,close\\n2026-01-01,INFY,100\\nnot-a-date,TCS,200\\n")
+    raw = StringIO("date,symbol,close\n2026-01-01,INFY,100\nnot-a-date,TCS,200\n")
     with pytest.raises(ValueError, match="invalid or missing dates"):
         load_prices_csv(raw)
 
 
 def test_load_holdings_csv_rejects_invalid_rows():
-    raw = StringIO("symbol,quantity,avg_cost\\nINFY,10,100\\nTCS,0,200\\n")
+    raw = StringIO("symbol,quantity,avg_cost\nINFY,10,100\nTCS,0,200\n")
     with pytest.raises(ValueError, match="positive"):
         load_holdings_csv(raw)
 
@@ -135,7 +135,7 @@ def test_monte_carlo_validates_parameters():
 
 
 def test_holdings_loader_normalises_symbols_and_values():
-    raw = StringIO("symbol,quantity,avg_cost\\n infy ,10,100\\ntcs,2,200\\n")
+    raw = StringIO("symbol,quantity,avg_cost\n infy ,10,100\ntcs,2,200\n")
     result = load_holdings_csv(raw)
     assert result.symbol.tolist() == ["INFY", "TCS"]
     assert result.quantity.tolist() == [10, 2]
