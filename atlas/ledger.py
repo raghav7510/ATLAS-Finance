@@ -177,8 +177,15 @@ def portfolio_valuation(result: LedgerResult, prices: Mapping[str, float]) -> di
     if rows.empty:
         rows["market_value"] = pd.Series(dtype=float)
         rows["unrealised_pnl"] = pd.Series(dtype=float)
-        return {"positions": rows, "market_value": result.cash_balance,
-                "cost_basis": 0.0, "unrealised_pnl": 0.0, "price_coverage_pct": 100.0}
+        return {
+            "positions": rows,
+            "market_value": result.cash_balance,
+            "securities_market_value": 0.0,
+            "cash_balance": result.cash_balance,
+            "cost_basis": 0.0,
+            "unrealised_pnl": 0.0,
+            "price_coverage_pct": 100.0,
+        }
     rows["last_price"] = rows["symbol"].map(prices)
     rows["market_value"] = rows["quantity"] * rows["last_price"]
     rows["unrealised_pnl"] = rows["market_value"] - rows["cost_basis"]
