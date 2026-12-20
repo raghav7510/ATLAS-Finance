@@ -1022,7 +1022,8 @@ elif page=="Services":
     ("05","News & Events Intelligence","Company-matched news, corporate announcements, earnings calendar and event-impact research.","Planned"),
     ("06","Quantitative Research","Backtesting, benchmark comparison, walk-forward validation, portfolio optimisation and scenario analysis.","Planned"),
     ("07","Risk Analytics","Volatility, drawdown, VaR, expected shortfall, factor exposure and stress testing.","Planned"),
-    ("08","Research Workspace","Saved screens, watchlists, research notes, reports and persistent user workspaces.","Planned")]
+    ("08","Research Workspace","Saved screens, watchlists, research notes, reports and persistent user workspaces.","Planned"),
+    ("09","Market Scanners","On-demand daily technical screening across the reconciled NIFTY 500 universe, with RSI, trend, MACD, volume filters and coverage diagnostics.","Available in this build")]
     for i in range(0,len(services),2):
         a,b=st.columns(2)
         for col,item in zip([a,b],services[i:i+2]):
