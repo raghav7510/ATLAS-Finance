@@ -6,6 +6,7 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
+from atlas.market_data import normalise_ohlcv
 from atlas.technical import calculate_indicators
 
 
@@ -37,7 +38,8 @@ def scan_technical_universe(
             diagnostics.append({"symbol": str(raw_symbol), "status": "invalid_symbol", "detail": "Blank symbol."})
             continue
         try:
-            indicators = calculate_indicators(frame)
+            clean = normalise_ohlcv(frame)
+            indicators = calculate_indicators(clean)
             latest = indicators.iloc[-1]
             required = ["close", "sma_50", "sma_200", "rsi_14", "macd", "macd_signal"]
             if indicators[required].iloc[-1].isna().any():
@@ -51,7 +53,7 @@ def scan_technical_universe(
             change = (close / previous - 1) * 100 if np.isfinite(previous) and previous > 0 else np.nan
             volume_average = latest.get("volume_sma_20", np.nan)
             volume_ratio = (
-                float(frame["volume"].iloc[-1]) / float(volume_average)
+                float(clean["volume"].iloc[-1]) / float(volume_average)
                 if pd.notna(volume_average) and float(volume_average) > 0
                 else np.nan
             )
