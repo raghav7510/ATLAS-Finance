@@ -112,3 +112,23 @@ def test_exchange_filter_prevents_cross_exchange_match():
     })
     result = reconcile_constituents(members, master, exchange="NSE")
     assert result.match_status.tolist() == ["unresolved"]
+
+
+def test_does_not_fallback_when_supplied_isin_conflicts_with_symbol():
+    master = normalise()
+    members = pd.DataFrame({
+        "symbol": ["ALPHA"], "isin": ["INE000B01012"], "series": ["EQ"]
+    })
+    result = reconcile_constituents(members, master)
+    assert result.match_status.tolist() == ["unresolved"]
+    assert pd.isna(result.instrument_id.iloc[0])
+
+
+def test_symbol_series_fallback_only_when_isin_is_missing():
+    master = normalise()
+    members = pd.DataFrame({
+        "symbol": ["BETA"], "isin": [pd.NA], "series": ["BE"]
+    })
+    result = reconcile_constituents(members, master)
+    assert result.match_status.tolist() == ["matched"]
+    assert result.match_method.tolist() == ["symbol_series"]
