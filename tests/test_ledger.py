@@ -83,7 +83,8 @@ def test_xirr_known_one_year_return():
         "date": pd.to_datetime(["2025-01-01"]),
         "investor_flow": [-1000.0],
     })
-    assert xirr(flows, 1100, "2026-01-01") == pytest.approx(9.971, abs=0.02)
+    # 2025-01-01 to 2026-01-01 is exactly 365 days: 1,000 to 1,100 = 10%.
+    assert xirr(flows, 1100, "2026-01-01") == pytest.approx(10.0, abs=0.01)
 
 
 def test_xirr_rejects_flows_without_both_signs():
@@ -93,7 +94,6 @@ def test_xirr_rejects_flows_without_both_signs():
     })
     with pytest.raises(LedgerError, match="at least one investment outflow"):
         xirr(flows, 0, "2026-01-01")
-
 
 
 def test_xirr_accepts_timezone_aware_valuation_dates():
