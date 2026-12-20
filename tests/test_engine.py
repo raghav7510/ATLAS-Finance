@@ -63,9 +63,9 @@ def test_portfolio_returns_exclude_stale_filled_observations():
         ["2026-01-04", "TCS", 121.0],
     ], columns=["date", "symbol", "close"])
     result = portfolio_metrics(holdings, prices)
-    # Only 04 Jan has a same-date observed return for both securities.
-    assert len(result["equity_curve"]) == 1
-    assert result["equity_curve"]["value"].iloc[-1] == pytest.approx(result["market_value"])
+    # Neither security has an adjacent-day return on the same date after the
+    # other has a missing observation; do not bridge gaps as daily returns.
+    assert result["equity_curve"].empty
 
 
 
