@@ -21,7 +21,7 @@ A payload is rejected if its top-level status is not successful, the source mark
 - the observation date is missing;
 - neither a filing URL nor source filing ID is present;
 - source quote/evidence text is absent; or
-- confidence is below the configured threshold.
+- confidence is below the configured threshold. Where the source quote contains an unambiguous full date, it must agree with the structured observation date; conflicts are quarantined. Quotes with no full date remain flagged as not independently date-checkable.
 
 The import is not a substitute for checking the underlying filing. A source filing ID is retained as an evidence identifier, not represented as a public URL. Some XBRL observations currently have no direct attachment URL in the structured response; they remain traceable by source ID and quote, but a direct clickable filing link is unavailable.
 
@@ -29,7 +29,7 @@ The import is not a substitute for checking the underlying filing. A source fili
 
 ATLAS preserves scope, frequency, basis, book, loan base and asset base on each observation. For example, standalone on-book XBRL GNPA and a presentation's consolidated GNPA must not be treated as one continuous series. NIM calculated on total assets is not interchangeable with NIM on average interest-earning assets. Quarterly and annual ratios are not interchangeable. Missing scope or basis is explicitly marked `unspecified`; it is not inferred.
 
-The app displays the latest observation per distinct comparability key. It does not produce a composite bank/NBFC score from mixed dimensions.
+The app displays the latest observation per distinct comparability key. Its strict cross-company comparison view includes only groups with at least two symbols and exact agreement on period end, unit, frequency, scope, basis, book, loan base and asset base. Any unspecified dimension excludes the row from cross-company comparison. This is deliberately conservative and can produce an empty comparison view when the source data lacks enough disclosure detail. It does not produce a composite bank/NBFC score from mixed dimensions.
 
 ## Current operational workflow
 
