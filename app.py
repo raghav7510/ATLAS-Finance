@@ -5,6 +5,8 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+from atlas.market_data import MarketDataError, YahooFinanceProvider
+
 st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
 
 st.markdown("""
@@ -112,32 +114,40 @@ def fetch_portfolio_history(symbols):
 
 @st.cache_data(ttl=90,show_spinner=False)
 def fetch_market_quotes():
-    import yfinance as yf
     mapping=INDEX_SYMBOLS+[(s,t) for s,t in NIFTY50]
-    symbols=[t for _,t in mapping]
-    intraday=yf.download(symbols,period="5d",interval="5m",group_by="ticker",auto_adjust=False,progress=False,threads=True,timeout=20)
-    daily=yf.download(symbols,period="5d",interval="1d",group_by="ticker",auto_adjust=False,progress=False,threads=True,timeout=20)
-    def series(frame,ticker):
-        if frame is None or frame.empty: return pd.Series(dtype=float)
-        try:
-            if isinstance(frame.columns,pd.MultiIndex):
-                if (ticker,"Close") in frame.columns: return frame[(ticker,"Close")].dropna()
-                if ("Close",ticker) in frame.columns: return frame[("Close",ticker)].dropna()
-                return pd.Series(dtype=float)
-            return frame["Close"].dropna()
-        except Exception: return pd.Series(dtype=float)
+    provider=YahooFinanceProvider()
+    symbols=[ticker for _,ticker in mapping]
+    try:
+        intraday=provider.get_batch_history(symbols,period="5d",interval="5m")
+    except MarketDataError:
+        intraday={}
+    try:
+        daily=provider.get_batch_history(symbols,period="5d",interval="1d")
+    except MarketDataError:
+        daily={}
     records=[]
     for name,ticker in mapping:
-        fast=series(intraday,ticker); slow=series(daily,ticker)
-        if len(fast)>=2:
-            last=float(fast.iloc[-1]); stamp=fast.index[-1]
-        elif len(slow)>=1:
-            last=float(slow.iloc[-1]); stamp=slow.index[-1]
+        fast=intraday.get(ticker)
+        slow=daily.get(ticker)
+        fast_close=fast.frame["close"].dropna() if fast is not None else pd.Series(dtype=float)
+        slow_close=slow.frame["close"].dropna() if slow is not None else pd.Series(dtype=float)
+        if len(fast_close)>=2:
+            last=float(fast_close.iloc[-1]); stamp=fast_close.index[-1]
+            feed="Yahoo Finance · 5-minute interval · third-party"
+        elif len(slow_close)>=1:
+            last=float(slow_close.iloc[-1]); stamp=slow_close.index[-1]
+            feed="Yahoo Finance · daily fallback · third-party"
         else:
-            records.append({"Instrument":name,"Price":np.nan,"Change":np.nan,"Change %":np.nan,"As of":pd.NaT,"Feed":"Unavailable"})
+            records.append({"Instrument":name,"Price":np.nan,"Change":np.nan,"Change %":np.nan,"As of":pd.NaT,"Feed":"Unavailable","Provider":"Yahoo Finance","Data status":"Unavailable","Exchange authorised":False})
             continue
-        base=float(slow.iloc[-2]) if len(slow)>=2 else (float(fast.iloc[-2]) if len(fast)>=2 else last)
-        records.append({"Instrument":name,"Price":last,"Change":last-base,"Change %":(last/base-1)*100 if base else np.nan,"As of":stamp,"Feed":"Yahoo Finance · intraday" if len(fast)>=2 else "Yahoo Finance · daily fallback"})
+        base=float(slow_close.iloc[-2]) if len(slow_close)>=2 else (float(fast_close.iloc[-2]) if len(fast_close)>=2 else last)
+        records.append({
+            "Instrument":name,"Price":last,"Change":last-base,
+            "Change %":(last/base-1)*100 if base else np.nan,
+            "As of":stamp,"Feed":feed,"Provider":"Yahoo Finance",
+            "Data status":"Third-party; delayed/EOD or intraday interval, not guaranteed real-time",
+            "Exchange authorised":False,
+        })
     return pd.DataFrame(records)
 
 def demo_holdings():
