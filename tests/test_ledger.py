@@ -89,6 +89,18 @@ def test_valuation_does_not_fabricate_missing_prices():
     assert np.isnan(marked["unrealised_pnl"])
 
 
+def test_cash_only_ledger_has_a_valid_terminal_valuation():
+    frame = ledger([
+        ["2026-01-01", "DEPOSIT", "", np.nan, np.nan, 0, 0, 1000],
+        ["2026-02-01", "WITHDRAWAL", "", np.nan, np.nan, 0, 0, 200],
+    ])
+    result = process_ledger(frame)
+    marked = portfolio_valuation(result, {})
+    assert result.positions.empty
+    assert marked["market_value"] == pytest.approx(800)
+    assert marked["price_coverage_pct"] == pytest.approx(100)
+
+
 def test_xirr_known_one_year_return():
     flows = pd.DataFrame({
         "date": pd.to_datetime(["2025-01-01"]),
