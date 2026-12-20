@@ -124,7 +124,7 @@ def test_total_debt_can_be_built_from_both_debt_components():
 def test_yahoo_provider_uses_quarterly_statement_properties(monkeypatch):
     import yfinance
 
-    income, balance, cashflow = statements()
+    income, balance, cashflow_frame = statements()
     calls = []
 
     class FakeTicker:
@@ -133,7 +133,7 @@ def test_yahoo_provider_uses_quarterly_statement_properties(monkeypatch):
         cashflow = pd.DataFrame()
         quarterly_financials = income
         quarterly_balance_sheet = balance
-        quarterly_cashflow = cashflow
+        quarterly_cashflow = cashflow_frame
 
     def fake_ticker(symbol):
         calls.append(symbol)
