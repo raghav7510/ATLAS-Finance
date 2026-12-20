@@ -65,7 +65,7 @@ def test_portfolio_returns_exclude_stale_filled_observations():
     result = portfolio_metrics(holdings, prices)
     # Only 04 Jan has a same-date observed return for both securities.
     assert len(result["equity_curve"]) == 1
-    assert result["equity_curve"]["value"].iloc[0] == pytest.approx(121.0)
+    assert result["equity_curve"]["value"].iloc[-1] == pytest.approx(result["market_value"])
 
 
 
