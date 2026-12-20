@@ -88,7 +88,7 @@ def test_zero_denominators_do_not_create_infinite_ratios():
 def test_growth_and_cash_conversion_are_unavailable_for_non_positive_bases():
     income, balance, cashflow = statements()
     income.loc["Net Income", "2025-03-31"] = -5
-    income.loc["Net Income", "2026-03-31"] = 10
+    income.loc["Net Income", "2026-03-31"] = -10
     income.loc["Total Revenue", "2025-03-31"] = -100
     data = make_statements("TEST", income, balance, cashflow)
     result = calculate_fundamental_metrics(data)
