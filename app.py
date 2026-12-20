@@ -127,6 +127,9 @@ def fetch_market_quotes():
     # Use the persisted, reconciled NIFTY 500 snapshot when present. Until a
     # verified snapshot is deployed, retain the clearly bounded NIFTY 50 fallback.
     mapping=INDEX_SYMBOLS+[(s,t) for s,t in NIFTY50]
+    sector_by_symbol={}
+    universe_name="NIFTY 50"
+    snapshot_date=None
     universe_status="NIFTY 50 fallback · no verified NIFTY 500 snapshot"
     try:
         snapshot=load_universe_snapshot()
@@ -135,8 +138,15 @@ def fetch_market_quotes():
             (str(row.symbol), str(row.symbol)+".NS")
             for row in eligible.itertuples(index=False)
         ]
+        sector_by_symbol={
+            str(row.symbol): str(row.industry).strip()
+            for row in eligible.itertuples(index=False)
+            if pd.notna(row.industry) and str(row.industry).strip()
+        }
+        universe_name="NIFTY 500"
+        snapshot_date=snapshot.manifest["snapshot_date"]
         universe_status=(
-            f"NIFTY 500 snapshot {snapshot.manifest['snapshot_date']} · "
+            f"NIFTY 500 snapshot {snapshot_date} · "
             f"{len(eligible)} reconciled instruments · {snapshot.freshness}"
         )
     except (FileNotFoundError, ValueError, KeyError, OSError):
@@ -170,7 +180,7 @@ def fetch_market_quotes():
             feed="Yahoo Finance · daily · third-party"
             base=float(slow_close.iloc[-2]) if len(slow_close)>=2 else last
         else:
-            records.append({"Instrument":name,"Price":np.nan,"Change":np.nan,"Change %":np.nan,"As of":pd.NaT,"Feed":"Unavailable","Provider":"Yahoo Finance","Data status":"Unavailable","Exchange authorised":False,"Universe":universe_status})
+            records.append({"Instrument":name,"Price":np.nan,"Change":np.nan,"Change %":np.nan,"As of":pd.NaT,"Feed":"Unavailable","Provider":"Yahoo Finance","Data status":"Unavailable","Exchange authorised":False,"Universe":universe_status,"Sector":sector_by_symbol.get(name,"Unclassified")})
             continue
         records.append({
             "Instrument":name,"Price":last,"Change":last-base,
@@ -178,6 +188,7 @@ def fetch_market_quotes():
             "As of":stamp,"Feed":feed,"Provider":"Yahoo Finance",
             "Data status":"Third-party; delayed/EOD or intraday interval, not guaranteed real-time",
             "Exchange authorised":False,"Universe":universe_status,
+            "Sector":sector_by_symbol.get(name,"Unclassified"),
         })
     return pd.DataFrame(records)
 
@@ -340,14 +351,17 @@ if page=="Home":
         usable["Status"]=np.where(usable.Price.notna(),"Quote available","Unavailable")
         usable=usable.sort_values("Change %",ascending=False,na_position="last")
         q1,q2,q3,q4=st.columns(4)
-        with q1: metric("UNIVERSE","NIFTY 50","Constituent watchlist")
-        with q2: metric("QUOTES AVAILABLE",str(int(usable.Price.notna().sum())), "Provider returned a price")
-        with q3: metric("UNAVAILABLE",str(int(usable.Price.isna().sum())),"No usable quote")
+        universe_count=len(usable)
+        available_count=int(usable.Price.notna().sum())
+        with q1: metric("UNIVERSE",universe_name,f"{universe_count} reconciled constituents" if universe_name=="NIFTY 500" else "Fallback watchlist")
+        with q2: metric("QUOTES AVAILABLE",str(available_count),f"{available_count/max(universe_count,1)*100:.1f}% coverage")
+        with q3: metric("UNAVAILABLE",str(universe_count-available_count),"No usable quote")
         with q4:
             latest=usable["As of"].dropna()
             metric("LATEST OBSERVATION",latest.max().strftime("%d %b · %H:%M") if not latest.empty else "Unavailable","Provider timestamp")
+        st.caption(f"Universe provenance: {universe_status}. Quote coverage measures returned prices, not exchange completeness.")
         st.markdown("")
-        tab1,tab2,tab3=st.tabs(["Market breadth","Constituent table","Leaders & laggards"])
+        tab1,tab2,tab3,tab4=st.tabs(["Market breadth","Constituent table","Leaders & laggards","Sector overview"])
         with tab1:
             valid=usable.dropna(subset=["Change %"])
             if not valid.empty:
@@ -377,6 +391,23 @@ if page=="Home":
                     st.dataframe(laggards[["Instrument","Price","Change %"]].style.format({"Price":"₹{:,.2f}","Change %":"{:+.2f}%"}),use_container_width=True,hide_index=True)
                     panel_close()
             else: st.info("No constituent change data available.")
+        with tab4:
+            sector_data=usable.dropna(subset=["Change %"]).copy()
+            sector_data=sector_data[sector_data["Sector"].ne("Unclassified")]
+            if not sector_data.empty:
+                sector_summary=sector_data.groupby("Sector",as_index=False).agg(
+                    Constituents=("Instrument","count"),
+                    Median_change_pct=("Change %","median"),
+                    Advancing=("Change %",lambda values:int((values>0).sum())),
+                    Declining=("Change %",lambda values:int((values<0).sum())),
+                ).sort_values("Median_change_pct",ascending=False)
+                st.caption("Sector movement is the median constituent percentage change within each source-provided industry label. It is not a market-cap-weighted sector index return.")
+                st.dataframe(
+                    sector_summary.style.format({"Median_change_pct":"{:+.2f}%"}),
+                    use_container_width=True,hide_index=True,
+                )
+            else:
+                st.info("Sector performance is unavailable because source industry labels or constituent changes are missing.")
         if st.button("Refresh market data",type="primary",key="home_refresh"):
             fetch_market_quotes.clear()
             st.rerun()
