@@ -164,7 +164,7 @@ def normalise_operating_metrics(
     if not math.isfinite(float(min_confidence)) or not 0 <= float(min_confidence) <= 1:
         raise ValueError("min_confidence must be between 0 and 1.")
     data = _payload_object(payload)
-    if data.get("stale", data.get("_envelope_stale")) is True:
+    if data.get("_envelope_stale") is True or (data.get("_envelope_stale") is None and data.get("stale") is True):
         raise OperatingMetricError("The source marks this payload stale; refresh it before ingestion.")
     metrics = data.get("metrics")
     if not isinstance(metrics, list):
@@ -207,7 +207,7 @@ def normalise_operating_metrics(
         quote_dates = _dates_in_quote(quote)
         date_check = "not_checkable_no_full_date_in_quote"
         if quote_dates:
-            date_check = "matched" if period in quote_dates else "mismatch"
+            date_check = "matched" if period.strftime("%Y-%m-%d") in {d.strftime("%Y-%m-%d") for d in quote_dates} else "mismatch"
             if reason is None and date_check == "mismatch":
                 rendered = ", ".join(sorted(d.strftime("%Y-%m-%d") for d in quote_dates))
                 reason = f"Observation date {period:%Y-%m-%d} conflicts with full date(s) in source quote: {rendered}"
@@ -240,7 +240,7 @@ def normalise_operating_metrics(
             "Unit status": unit_status,
             "Disclosed at": item.get("disclosed_at"),
             "Cached at": cached_at,
-            "Stale": bool(data.get("stale", data.get("_envelope_stale", False))),
+            "Stale": bool(data.get("_envelope_stale") if data.get("_envelope_stale") is not None else data.get("stale", False)),
             "Comparability note": item.get("comparability_note", ""),
             "Date check": date_check,
             "Metric ID": item.get("metric_id", ""),
