@@ -14,6 +14,7 @@ from atlas.fundamentals import FundamentalsError, YahooFundamentalsProvider, cal
 from atlas.fundamental_scanner import run_fundamental_scan, filter_fundamental_results, MAX_COMPANIES_PER_RUN
 from atlas.sector_screening import applicable_metrics
 from atlas.financial_sector import calculate_bank_metrics, calculate_nbfc_metrics, filter_banks, filter_nbfcs, FinancialSectorError
+from atlas.operating_metrics import normalise_operating_metrics, latest_observations, OperatingMetricError
 from atlas.ledger import LedgerError, portfolio_valuation, process_ledger, xirr
 from atlas.scanner import scan_technical_universe
 
@@ -1014,6 +1015,64 @@ elif page=="Fundamental Screener":
                 key="atlas_sector_export",
             )
             st.caption("All inputs must use the same currency and scale within each company. The tool checks source reference, statement scope, currency, unit scale and reporting frequency consistency. It does not validate that the cited filing itself is authentic or correctly transcribed.")
+
+    st.divider()
+    st.subheader("Import filing-linked operating metrics")
+    st.caption("Import a raw JSON response exported from the connected structured-data source. This path retains each filing observation's metric ID, reporting date, scope, basis, source quote, source filing reference and confidence. It quarantines stale, unsupported, ambiguous-unit or weak-evidence observations.")
+    operating_upload = st.file_uploader(
+        "Upload structured operating-metrics JSON",
+        type=["json"], key="atlas_operating_metrics_json",
+    )
+    op1, op2, op3 = st.columns([1, 1, 1])
+    with op1:
+        operating_symbol = st.text_input("NSE symbol", placeholder="HDFCBANK", key="atlas_operating_symbol")
+    with op2:
+        operating_group = st.selectbox("Business group", ["Bank", "NBFC"], key="atlas_operating_group")
+    with op3:
+        min_confidence = st.number_input("Minimum evidence confidence", min_value=0.0, max_value=1.0, value=0.80, step=0.05, key="atlas_operating_confidence")
+    if st.button("Validate and import observations", type="primary", disabled=operating_upload is None or not operating_symbol.strip(), key="atlas_import_operating_metrics"):
+        try:
+            accepted, rejected = normalise_operating_metrics(
+                operating_upload.getvalue(),
+                operating_symbol,
+                operating_group.lower(),
+                min_confidence=min_confidence,
+            )
+            existing = st.session_state.get("atlas_operating_observations", pd.DataFrame())
+            combined = pd.concat([existing, accepted], ignore_index=True)
+            if not combined.empty:
+                combined = combined.drop_duplicates(
+                    subset=["Symbol", "Metric ID", "Period end", "Scope", "Frequency", "Basis", "Book", "Loan base", "Asset base"],
+                    keep="last",
+                )
+            st.session_state.atlas_operating_observations = combined
+            st.session_state.atlas_operating_rejected = rejected
+            st.session_state.atlas_operating_import_message = f"Accepted {len(accepted)} observations; quarantined {len(rejected)}."
+        except (OperatingMetricError, ValueError, TypeError) as exc:
+            st.session_state.atlas_operating_import_message = f"Import failed: {exc}"
+            st.session_state.atlas_operating_rejected = pd.DataFrame()
+    if st.session_state.get("atlas_operating_import_message"):
+        st.info(st.session_state.atlas_operating_import_message)
+    operating_data = st.session_state.get("atlas_operating_observations")
+    if isinstance(operating_data, pd.DataFrame) and not operating_data.empty:
+        st.markdown("**Latest filing-linked observations**")
+        latest_data = latest_observations(operating_data)
+        st.dataframe(latest_data, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Export normalized operating metrics",
+            operating_data.to_csv(index=False).encode("utf-8"),
+            "atlas-filing-linked-operating-metrics.csv", "text/csv",
+            key="atlas_operating_metrics_export",
+        )
+        with st.expander("Source evidence and quarantined observations"):
+            st.dataframe(
+                operating_data[["Symbol", "Metric", "Period end", "Scope", "Frequency", "Source reference", "Source page", "Source quote", "Confidence"]],
+                use_container_width=True, hide_index=True,
+            )
+            rejected_data = st.session_state.get("atlas_operating_rejected")
+            if isinstance(rejected_data, pd.DataFrame) and not rejected_data.empty:
+                st.warning("Some rows were excluded because their source evidence, units or metric definitions were insufficient.")
+                st.dataframe(rejected_data, use_container_width=True, hide_index=True)
 elif page=="Portfolio Review":
     hero("PORTFOLIO REVIEW / PRIVATE WORKSPACE","Your holdings. <em>Fully examined.</em>","Upload your broker holdings statement and run one analysis. ATLAS validates the file, calculates exposures and identifies the portfolio questions that deserve attention. No fabricated account values.")
     panel_open("PORTFOLIO INPUT","Analyse your holdings")
