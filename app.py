@@ -6,6 +6,7 @@ import plotly.express as px
 import streamlit as st
 
 from atlas.market_data import MarketDataError, YahooFinanceProvider
+from atlas.universe_registry import load_universe_snapshot, pricing_universe
 
 st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
 
@@ -121,17 +122,37 @@ def fetch_portfolio_history(symbols):
         return pd.DataFrame()
     return pd.DataFrame(columns).sort_index().dropna(axis=1,how="all").dropna(how="all")
 
-@st.cache_data(ttl=90,show_spinner=False)
+@st.cache_data(ttl=900,show_spinner=False)
 def fetch_market_quotes():
+    # Use the persisted, reconciled NIFTY 500 snapshot when present. Until a
+    # verified snapshot is deployed, retain the clearly bounded NIFTY 50 fallback.
     mapping=INDEX_SYMBOLS+[(s,t) for s,t in NIFTY50]
+    universe_status="NIFTY 50 fallback · no verified NIFTY 500 snapshot"
+    try:
+        snapshot=load_universe_snapshot()
+        eligible=pricing_universe(snapshot)
+        mapping=INDEX_SYMBOLS+[
+            (str(row.symbol), str(row.symbol)+".NS")
+            for row in eligible.itertuples(index=False)
+        ]
+        universe_status=(
+            f"NIFTY 500 snapshot {snapshot.manifest['snapshot_date']} · "
+            f"{len(eligible)} reconciled instruments · {snapshot.freshness}"
+        )
+    except (FileNotFoundError, ValueError, KeyError, OSError):
+        pass
+
     provider=YahooFinanceProvider()
     symbols=[ticker for _,ticker in mapping]
+    # Intraday requests remain limited to the benchmark and original liquid
+    # large-cap watch set. The broader universe uses daily bars only.
+    intraday_symbols=[ticker for _,ticker in INDEX_SYMBOLS+[(s,t) for s,t in NIFTY50]]
     try:
-        intraday=provider.get_batch_history(symbols,period="5d",interval="5m")
+        intraday=provider.get_batch_history(intraday_symbols,period="5d",interval="5m",batch_size=50)
     except MarketDataError:
         intraday={}
     try:
-        daily=provider.get_batch_history(symbols,period="5d",interval="1d")
+        daily=provider.get_batch_history(symbols,period="5d",interval="1d",batch_size=50)
     except MarketDataError:
         daily={}
     records=[]
@@ -143,19 +164,20 @@ def fetch_market_quotes():
         if len(fast_close)>=2:
             last=float(fast_close.iloc[-1]); stamp=fast_close.index[-1]
             feed="Yahoo Finance · 5-minute interval · third-party"
+            base=float(slow_close.iloc[-1]) if len(slow_close)>=1 else float(fast_close.iloc[-2])
         elif len(slow_close)>=1:
             last=float(slow_close.iloc[-1]); stamp=slow_close.index[-1]
-            feed="Yahoo Finance · daily fallback · third-party"
+            feed="Yahoo Finance · daily · third-party"
+            base=float(slow_close.iloc[-2]) if len(slow_close)>=2 else last
         else:
-            records.append({"Instrument":name,"Price":np.nan,"Change":np.nan,"Change %":np.nan,"As of":pd.NaT,"Feed":"Unavailable","Provider":"Yahoo Finance","Data status":"Unavailable","Exchange authorised":False})
+            records.append({"Instrument":name,"Price":np.nan,"Change":np.nan,"Change %":np.nan,"As of":pd.NaT,"Feed":"Unavailable","Provider":"Yahoo Finance","Data status":"Unavailable","Exchange authorised":False,"Universe":universe_status})
             continue
-        base=float(slow_close.iloc[-2]) if len(slow_close)>=2 else (float(fast_close.iloc[-2]) if len(fast_close)>=2 else last)
         records.append({
             "Instrument":name,"Price":last,"Change":last-base,
             "Change %":(last/base-1)*100 if base else np.nan,
             "As of":stamp,"Feed":feed,"Provider":"Yahoo Finance",
             "Data status":"Third-party; delayed/EOD or intraday interval, not guaranteed real-time",
-            "Exchange authorised":False,
+            "Exchange authorised":False,"Universe":universe_status,
         })
     return pd.DataFrame(records)
 
