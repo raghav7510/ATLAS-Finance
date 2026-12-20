@@ -788,7 +788,6 @@ elif page=="Fundamental Screener":
                     scan_results,scan_diagnostics=fetch_fundamental_scan(pairs,frequency)
                     st.session_state.atlas_fundamental_scan_results=scan_results
                     st.session_state.atlas_fundamental_scan_diagnostics=scan_diagnostics
-                    st.session_state.atlas_fundamental_scan_frequency=frequency
                     st.session_state.atlas_fundamental_scan_symbols=list(selected_symbols)
                     st.session_state.atlas_fundamental_scan_error=""
                 except Exception as exc:
