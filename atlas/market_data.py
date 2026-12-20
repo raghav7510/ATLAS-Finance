@@ -65,7 +65,7 @@ def normalise_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
         raise MarketDataError("Provider returned duplicate price dates.")
     for column in required:
         data[column] = pd.to_numeric(data[column], errors="coerce")
-    if data[list(required)].isna().any().any() or not data[list(required)].applymap(math.isfinite).all().all():
+    if data[list(required)].isna().any().any() or not data[list(required)].map(math.isfinite).all().all():
         raise MarketDataError("Provider returned missing, non-numeric or non-finite OHLCV values.")
     if "adjusted_close" in data.columns:
         data["adjusted_close"] = pd.to_numeric(data["adjusted_close"], errors="coerce")
