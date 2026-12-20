@@ -155,3 +155,16 @@ def test_unrecognised_or_unsupported_rows_are_quarantined_not_silently_used():
     })
     accepted, rejected = normalise_operating_metrics(p, "HDFCBANK", "bank")
     assert len(rejected.loc[rejected["Reason"] == "Unsupported metric key"]) == 1
+
+
+def test_reads_freshness_metadata_from_provider_response_envelope():
+    p = payload()
+    p["stale"] = False
+    p["cached_at"] = "2026-12-21T08:30:00Z"
+    accepted, _ = normalise_operating_metrics(p, "HDFCBANK", "bank")
+    assert accepted["Cached at"].eq("2026-12-21T08:30:00Z").all()
+    assert not accepted["Stale"].any()
+
+    p["stale"] = True
+    with pytest.raises(OperatingMetricError, match="stale"):
+        normalise_operating_metrics(p, "HDFCBANK", "bank")
