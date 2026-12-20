@@ -40,7 +40,8 @@ ALIASES = {
     "tax_expense": ("tax provision", "income tax expense"),
     "total_assets": ("total assets",),
     "total_equity": ("stockholders equity", "total equity gross minority interest", "common stock equity"),
-    "total_debt": ("total debt", "long term debt and capital lease obligation", "long term debt"),
+    "total_debt": ("total debt",),
+    "long_term_debt": ("long term debt and capital lease obligation", "long term debt"),
     "current_debt": ("current debt", "current debt and capital lease obligation"),
     "cash": ("cash cash equivalents and short term investments", "cash and cash equivalents", "cash"),
     "operating_cashflow": ("operating cash flow", "cash flow from continuing operating activities"),
@@ -96,7 +97,7 @@ def calculate_fundamental_metrics(statements: FinancialStatements) -> pd.DataFra
     if result["ebitda"].isna().all() and result["operating_income"].notna().any():
         result["ebitda"] = result["operating_income"] + depreciation.reindex(result.index)
 
-    for metric in ("total_assets", "total_equity", "total_debt", "current_debt", "cash"):
+    for metric in ("total_assets", "total_equity", "total_debt", "current_debt", "long_term_debt", "cash"):
         result[metric] = _find(balance, metric).reindex(result.index)
     result["operating_cashflow"] = _find(cashflow, "operating_cashflow").reindex(result.index)
     capex = _find(cashflow, "capital_expenditure").reindex(result.index)
@@ -104,15 +105,30 @@ def calculate_fundamental_metrics(statements: FinancialStatements) -> pd.DataFra
     reported_fcf = _find(cashflow, "free_cashflow").reindex(result.index)
     result["free_cashflow"] = reported_fcf.where(reported_fcf.notna(), result["operating_cashflow"] - result["capital_expenditure"])
 
-    result["revenue_growth_pct"] = result["revenue"].pct_change(fill_method=None) * 100
-    result["net_income_growth_pct"] = result["net_income"].pct_change(fill_method=None) * 100
-    result["eps_growth_pct"] = result["eps"].pct_change(fill_method=None) * 100
+    def comparable_growth(series: pd.Series) -> pd.Series:
+        prior = series.shift(1)
+        growth = series.pct_change(fill_method=None) * 100
+        # A percentage growth rate is not economically interpretable from a
+        # zero or negative base (e.g. loss-to-profit turnaround).
+        return growth.where(prior > 0)
+
+    result["revenue_growth_pct"] = comparable_growth(result["revenue"])
+    result["net_income_growth_pct"] = comparable_growth(result["net_income"])
+    result["eps_growth_pct"] = comparable_growth(result["eps"])
     result["gross_margin_pct"] = result["gross_profit"] / result["revenue"].replace(0, np.nan) * 100
     result["ebitda_margin_pct"] = result["ebitda"] / result["revenue"].replace(0, np.nan) * 100
     result["net_margin_pct"] = result["net_income"] / result["revenue"].replace(0, np.nan) * 100
-    result["debt_to_equity"] = result["total_debt"] / result["total_equity"].replace(0, np.nan)
-    result["cash_conversion"] = result["operating_cashflow"] / result["net_income"].replace(0, np.nan)
-    result["fcf_to_net_income"] = result["free_cashflow"] / result["net_income"].replace(0, np.nan)
+    # If total debt is not explicitly reported, combine current and long-term
+    # debt only when both components are available; never substitute long-term
+    # debt alone and label it total debt.
+    component_debt = result["current_debt"] + result["long_term_debt"]
+    result["total_debt"] = result["total_debt"].where(
+        result["total_debt"].notna(), component_debt
+    )
+    result["debt_to_equity"] = result["total_debt"] / result["total_equity"].where(result["total_equity"] > 0)
+    positive_earnings = result["net_income"].where(result["net_income"] > 0)
+    result["cash_conversion"] = result["operating_cashflow"] / positive_earnings
+    result["fcf_to_net_income"] = result["free_cashflow"] / positive_earnings
     result["roa_pct"] = result["net_income"] / result["total_assets"].replace(0, np.nan) * 100
     result["roe_pct"] = result["net_income"] / result["total_equity"].replace(0, np.nan) * 100
     result["net_debt"] = result["total_debt"] - result["cash"]
