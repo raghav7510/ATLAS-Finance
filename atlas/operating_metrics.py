@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -28,7 +29,7 @@ OUTPUT_COLUMNS = [
     "Frequency", "Scope", "Basis", "Book", "Loan base", "Asset base",
     "Source reference", "Source news ID", "Source page", "Source quote",
     "Confidence", "Unit status", "Disclosed at", "Cached at", "Stale",
-    "Comparability note", "Metric ID",
+    "Comparability note", "Date check", "Metric ID",
 ]
 
 
@@ -53,6 +54,78 @@ def _payload_object(payload: Any) -> dict:
     result["_envelope_stale"] = payload.get("stale")
     result["_envelope_cached_at"] = payload.get("cached_at")
     return result
+
+
+_MONTHS = {
+    name.lower(): number
+    for number, names in enumerate(
+        [
+            ("January", "Jan"), ("February", "Feb"), ("March", "Mar"),
+            ("April", "Apr"), ("May",), ("June", "Jun"),
+            ("July", "Jul"), ("August", "Aug"), ("September", "Sep", "Sept"),
+            ("October", "Oct"), ("November", "Nov"), ("December", "Dec"),
+        ],
+        start=1,
+    )
+    for name in names
+}
+
+
+def _dates_in_quote(quote: str) -> set[pd.Timestamp]:
+    """Extract unambiguous full dates; ignore month/day references without a year."""
+    found: set[pd.Timestamp] = set()
+    for match in re.finditer(r"\\b(20\\d{2})-(0[1-9]|1[0-2])-([0-2]\\d|3[01])\\b", quote):
+        try:
+            found.add(pd.Timestamp(match.group(0)))
+        except ValueError:
+            pass
+    month_names = "|".join(sorted(_MONTHS, key=len, reverse=True))
+    patterns = (
+        rf"\\b(\\d{{1,2}})\\s+({month_names})[,]?\\s+(20\\d{{2}})\\b",
+        rf"\\b({month_names})\\s+(\\d{{1,2}})[,]?\\s+(20\\d{{2}})\\b",
+    )
+    for pattern in patterns:
+        for match in re.finditer(pattern, quote, flags=re.IGNORECASE):
+            parts = match.groups()
+            if pattern == patterns[0]:
+                day, month, year = int(parts[0]), _MONTHS[parts[1].lower()], int(parts[2])
+            else:
+                month, day, year = _MONTHS[parts[0].lower()], int(parts[1]), int(parts[2])
+            try:
+                found.add(pd.Timestamp(year=year, month=month, day=day))
+            except ValueError:
+                pass
+    return found
+
+
+def comparable_observations(observations: pd.DataFrame) -> pd.DataFrame:
+    """Return only cross-company rows with fully specified, matching dimensions and period.
+
+    A group must contain at least two symbols and agree exactly on metric,
+    unit, period end, frequency, scope, basis, book, loan base and asset base.
+    Unspecified dimensions are excluded rather than treated as equivalent.
+    """
+    if not isinstance(observations, pd.DataFrame):
+        raise TypeError("observations must be a DataFrame.")
+    if observations.empty:
+        return observations.copy()
+    dimensions = [
+        "Metric", "Unit", "Period end", "Frequency", "Scope", "Basis",
+        "Book", "Loan base", "Asset base",
+    ]
+    data = observations.copy()
+    for column in dimensions:
+        data = data.loc[data[column].notna()]
+        data = data.loc[~data[column].astype(str).str.strip().str.lower().isin(
+            {"", "unspecified", "unknown", "unstated", "none", "nan"}
+        )]
+    if data.empty:
+        return data
+    counts = data.groupby(dimensions, dropna=False)["Symbol"].transform("nunique")
+    return data.loc[counts >= 2].sort_values(
+        ["Metric", "Period end", "Symbol"]
+    ).reset_index(drop=True)
+
 
 
 def normalise_operating_metrics(
@@ -111,6 +184,13 @@ def normalise_operating_metrics(
         quote = str(item.get("source_quote") or "").strip()
         if reason is None and not quote:
             reason = "No source quote/evidence text"
+        quote_dates = _dates_in_quote(quote)
+        date_check = "not_checkable_no_full_date_in_quote"
+        if quote_dates:
+            date_check = "matched" if period in quote_dates else "mismatch"
+            if reason is None and date_check == "mismatch":
+                rendered = ", ".join(sorted(d.strftime("%Y-%m-%d") for d in quote_dates))
+                reason = f"Observation date {period:%Y-%m-%d} conflicts with full date(s) in source quote: {rendered}"
         confidence = item.get("confidence")
         try:
             confidence = float(confidence)
@@ -142,6 +222,7 @@ def normalise_operating_metrics(
             "Cached at": cached_at,
             "Stale": bool(data.get("stale", data.get("_envelope_stale", False))),
             "Comparability note": item.get("comparability_note", ""),
+            "Date check": date_check,
             "Metric ID": item.get("metric_id", ""),
         }
         if reason:
