@@ -3,11 +3,13 @@ from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
 from atlas.market_data import MarketDataError, YahooFinanceProvider
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
 from atlas.market_analytics import market_breadth, sector_performance
+from atlas.technical import calculate_indicators
 
 st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
 
@@ -122,6 +124,10 @@ def fetch_portfolio_history(symbols):
     if not columns:
         return pd.DataFrame()
     return pd.DataFrame(columns).sort_index().dropna(axis=1,how="all").dropna(how="all")
+
+@st.cache_data(ttl=1800,show_spinner=False)
+def fetch_stock_history(symbol,period="2y"):
+    return YahooFinanceProvider().get_history(symbol,period=period,interval="1d")
 
 @st.cache_data(ttl=900,show_spinner=False)
 def fetch_market_quotes():
@@ -298,7 +304,7 @@ if "atlas_page" not in st.session_state: st.session_state.atlas_page="Home"
 
 # Header and real navigation
 st.markdown('<div class="brandbar"><div class="brand"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4 35 20 20 36 5 20Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M20 11 28 20 20 29 12 20Z" fill="currentColor" opacity=".95"/><circle cx="20" cy="20" r="2.3" fill="#0b0f16"/></svg></span>ATLAS <small>FINANCE</small></div><div class="meta"><span class="status-dot"></span>THIRD-PARTY DATA &nbsp; / &nbsp; INDIA EQUITIES</div></div>',unsafe_allow_html=True)
-pages=["Home","Portfolio Review","Services","About"]
+pages=["Home","Stock Intelligence","Portfolio Review","Services","About"]
 navcols=st.columns([1.15,1.35,1,0.9])
 for col,p in zip(navcols,pages):
     with col:
@@ -430,6 +436,91 @@ if page=="Home":
             st.session_state.atlas_page="About"; st.rerun()
         panel_close()
     st.markdown('<div class="smallnote">Market data is indicative and may be delayed. Portfolio analytics depend on the quality and completeness of uploaded data.</div>',unsafe_allow_html=True)
+
+elif page=="Stock Intelligence":
+    hero("STOCK INTELLIGENCE / TECHNICAL RESEARCH","Study the price. <em>Test the trend.</em>","Explore validated daily OHLCV history, trend, momentum and volatility indicators. Technical outputs are descriptive research metrics, not trade recommendations.")
+    st.caption("Data source: Yahoo Finance third-party historical data. Prices may be delayed or incomplete; not an exchange-authorised feed.")
+    stock_options={}
+    try:
+        snapshot=load_universe_snapshot()
+        eligible=pricing_universe(snapshot)
+        stock_options={
+            str(row.symbol): str(row.symbol)+".NS"
+            for row in eligible.itertuples(index=False)
+        }
+        st.caption(f"Universe: reconciled NIFTY 500 snapshot dated {snapshot.manifest['snapshot_date']} ({snapshot.freshness}).")
+    except (FileNotFoundError, ValueError, KeyError, OSError):
+        stock_options={symbol:ticker for symbol,ticker in NIFTY50}
+        st.warning("No verified NIFTY 500 snapshot is deployed. Search is restricted to the NIFTY 50 fallback.")
+    if stock_options:
+        selected=st.selectbox("Select listed instrument",options=sorted(stock_options),index=0,key="atlas_stock_select")
+        ticker=stock_options[selected]
+        period=st.selectbox("Historical window",["1y","2y","5y","max"],index=1,key="atlas_stock_period")
+        if st.button("Load stock research",type="primary",key="atlas_load_stock"):
+            fetch_stock_history.clear()
+        try:
+            with st.spinner(f"Loading {selected} historical data…"):
+                history=fetch_stock_history(ticker,period=period)
+                frame=history.frame.copy()
+                indicators=calculate_indicators(frame)
+            latest=indicators.iloc[-1]
+            previous=indicators["close"].iloc[-2] if len(indicators)>1 else np.nan
+            change_pct=(latest["close"]/previous-1)*100 if pd.notna(previous) and previous else np.nan
+            k1,k2,k3,k4=st.columns(4)
+            with k1: metric("LATEST CLOSE",money(latest["close"]),f"{change_pct:+.2f}% vs prior observation" if pd.notna(change_pct) else "Change unavailable")
+            with k2: metric("RSI · 14",f"{latest['rsi_14']:.1f}" if pd.notna(latest["rsi_14"]) else "Warming up","Momentum oscillator · 0–100")
+            with k3: metric("MACD",f"{latest['macd']:.2f}" if pd.notna(latest["macd"]) else "Warming up","12 / 26 EMA spread")
+            with k4: metric("ATR · 14",f"{latest['atr_14']:.2f}" if pd.notna(latest["atr_14"]) else "Warming up","Absolute volatility")
+            st.caption(f"Instrument: {selected} ({ticker}) · Provider: {history.provenance.provider} · Latest observation: {history.provenance.as_of} · Retrieved: {history.provenance.retrieved_at}")
+            chart_data=frame.join(indicators.drop(columns=["close"]),how="left")
+            fig=go.Figure()
+            fig.add_trace(go.Candlestick(
+                x=chart_data.index,open=chart_data["open"],high=chart_data["high"],
+                low=chart_data["low"],close=chart_data["close"],name="Daily OHLC"
+            ))
+            for col,label in [("sma_20","SMA 20"),("sma_50","SMA 50"),("sma_200","SMA 200")]:
+                fig.add_trace(go.Scatter(x=chart_data.index,y=chart_data[col],name=label,mode="lines"))
+            fig.update_layout(
+                template="plotly_dark",paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",height=590,
+                margin=dict(l=8,r=8,t=25,b=10),xaxis_rangeslider_visible=False,
+                legend=dict(orientation="h",y=1.02,x=0)
+            )
+            st.plotly_chart(fig,use_container_width=True)
+            left,right=st.columns(2)
+            with left:
+                rsi_fig=go.Figure()
+                rsi_fig.add_trace(go.Scatter(x=indicators.index,y=indicators["rsi_14"],name="RSI 14"))
+                rsi_fig.add_hline(y=70,line_dash="dash")
+                rsi_fig.add_hline(y=30,line_dash="dash")
+                rsi_fig.update_layout(template="plotly_dark",paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",height=280,title="Relative Strength Index")
+                st.plotly_chart(rsi_fig,use_container_width=True)
+            with right:
+                macd_fig=go.Figure()
+                macd_fig.add_trace(go.Scatter(x=indicators.index,y=indicators["macd"],name="MACD"))
+                macd_fig.add_trace(go.Scatter(x=indicators.index,y=indicators["macd_signal"],name="Signal"))
+                macd_fig.add_trace(go.Bar(x=indicators.index,y=indicators["macd_histogram"],name="Histogram"))
+                macd_fig.update_layout(template="plotly_dark",paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",height=280,title="MACD · 12 / 26 / 9")
+                st.plotly_chart(macd_fig,use_container_width=True)
+            fields=["close","sma_20","sma_50","sma_200","ema_12","ema_26","rsi_14","macd","macd_signal","macd_histogram","bollinger_upper_20","bollinger_lower_20","atr_14","plus_di_14","minus_di_14","adx_14","volume_sma_20"]
+            st.subheader("Latest indicator readings")
+            st.dataframe(
+                indicators[fields].tail(1).T.rename(columns={indicators.index[-1]:"Latest"}).style.format("{:,.3f}",na_rep="Not available"),
+                use_container_width=True
+            )
+            with st.expander("Indicator methodology"):
+                st.markdown("""
+                - **SMA / EMA:** rolling and exponentially weighted closing-price averages.
+                - **RSI (14):** Wilder-smoothed average gains and losses.
+                - **MACD (12, 26, 9):** difference between 12- and 26-period EMAs, with a 9-period signal EMA.
+                - **Bollinger Bands (20, 2):** 20-period mean plus/minus two population standard deviations.
+                - **ATR (14), +DI, −DI and ADX (14):** Wilder-smoothed true range and directional movement.
+                - Warm-up observations remain missing until sufficient history exists. No forward filling is performed.
+                """)
+        except (MarketDataError, ValueError, KeyError) as exc:
+            st.error(f"Could not produce stock research for {selected}: {exc}")
+    else:
+        st.info("No reconciled instruments are available in the current universe snapshot.")
 
 elif page=="Portfolio Review":
     hero("PORTFOLIO REVIEW / PRIVATE WORKSPACE","Your holdings. <em>Fully examined.</em>","Upload your broker holdings statement and run one analysis. ATLAS validates the file, calculates exposures and identifies the portfolio questions that deserve attention. No fabricated account values.")
