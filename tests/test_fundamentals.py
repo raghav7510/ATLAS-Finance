@@ -44,10 +44,11 @@ def test_calculates_only_supported_fundamental_metrics():
     result = calculate_fundamental_metrics(data)
     latest = result.iloc[-1]
     assert latest["revenue_growth_pct"] == pytest.approx(25.0)
-    assert latest["net_margin_pct"] == pytest.approx(8 / 1500 * 100)
+    # Net Income is 18; Basic EPS is 8 in the fixture.
+    assert latest["net_margin_pct"] == pytest.approx(18 / 1500 * 100)
     assert latest["debt_to_equity"] == pytest.approx(450 / 1250)
     assert latest["free_cashflow"] == pytest.approx(160)
-    assert latest["roe_pct"] == pytest.approx(8 / 1250 * 100)
+    assert latest["roe_pct"] == pytest.approx(18 / 1250 * 100)
     assert result.attrs["provider"] == "fixture"
     assert result.attrs["symbol"] == "TEST.NS"
 
