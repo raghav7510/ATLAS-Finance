@@ -88,29 +88,38 @@ NIFTY50 = [
 INDEX_SYMBOLS=[("NIFTY 50","^NSEI"),("BANK NIFTY","^NSEBANK"),("SENSEX","^BSESN")]
 @st.cache_data(ttl=300,show_spinner=False)
 def fetch_index_history(period="1mo"):
-    import yfinance as yf
-    frame=yf.download("^NSEI",period=period,interval="1d",auto_adjust=False,progress=False,threads=False,timeout=20)
-    if frame is None or frame.empty:
+    provider=YahooFinanceProvider()
+    try:
+        history=provider.get_history("^NSEI",period=period,interval="1d")
+    except MarketDataError:
         return pd.Series(dtype=float)
-    close=frame["Close"]
-    if isinstance(close,pd.DataFrame):
-        close=close.iloc[:,0]
-    return pd.to_numeric(close,errors="coerce").dropna()
+    column="adjusted_close" if "adjusted_close" in history.frame.columns else "close"
+    return pd.to_numeric(history.frame[column],errors="coerce").dropna()
 
 @st.cache_data(ttl=900,show_spinner=False)
 def fetch_portfolio_history(symbols):
-    import yfinance as yf
     tickers={"NIFTY 50":"^NSEI"}
-    tickers.update({str(sym).strip().upper(): (str(sym).strip().upper() if str(sym).strip().upper().endswith((".NS",".BO")) else str(sym).strip().upper()+".NS") for sym in symbols})
-    if not tickers: return pd.DataFrame()
-    data=yf.download(list(tickers.values()),period="1y",interval="1d",auto_adjust=True,progress=False,threads=True,timeout=25)
-    if data is None or data.empty: return pd.DataFrame()
-    close=data["Close"] if isinstance(data.columns,pd.MultiIndex) else data[["Close"]].rename(columns={"Close":next(iter(tickers.values()))})
-    if isinstance(close,pd.Series): close=close.to_frame()
+    tickers.update({
+        str(sym).strip().upper():
+        (str(sym).strip().upper() if str(sym).strip().upper().endswith((".NS",".BO"))
+         else str(sym).strip().upper()+".NS")
+        for sym in symbols if str(sym).strip()
+    })
+    if not tickers:
+        return pd.DataFrame()
+    provider=YahooFinanceProvider()
+    try:
+        histories=provider.get_batch_history(list(tickers.values()),period="1y",interval="1d")
+    except MarketDataError:
+        return pd.DataFrame()
     reverse={ticker:symbol for symbol,ticker in tickers.items()}
-    close=close.rename(columns=reverse)
-    close=close.apply(pd.to_numeric,errors="coerce")
-    return close.dropna(axis=1,how="all").dropna(how="all")
+    columns={}
+    for ticker,history in histories.items():
+        column="adjusted_close" if "adjusted_close" in history.frame.columns else "close"
+        columns[reverse[ticker]]=pd.to_numeric(history.frame[column],errors="coerce")
+    if not columns:
+        return pd.DataFrame()
+    return pd.DataFrame(columns).sort_index().dropna(axis=1,how="all").dropna(how="all")
 
 @st.cache_data(ttl=90,show_spinner=False)
 def fetch_market_quotes():
