@@ -1,0 +1,397 @@
+# ATLAS Finance — Repository Audit & Implementation Roadmap
+
+**Planning baseline:** 20 December 2026  
+**Repository:** `raghav7510/ATLAS-Finance`  
+**Default branch:** `main`  
+**Deployment target:** Existing Streamlit Community Cloud application  
+**Product decisions:** NIFTY 500 coverage; hybrid data strategy; delayed/EOD market data initially; retain Streamlit architecture and current ATLAS visual identity.
+
+---
+
+## 1. Executive decision
+
+ATLAS will remain a Streamlit application during this programme. The implementation will be modularised inside the existing repository rather than replaced with a separate frontend or a new repository. The first objective is reliable NIFTY 500 data and research workflows, not a large number of empty screens.
+
+The product will have six primary workspaces:
+
+1. Home — market overview and market monitor combined.
+2. Stock Intelligence — search and full company research.
+3. Portfolio Review — holdings, performance, risk and improvement analysis.
+4. Market Scanners — fundamental, technical and event-driven discovery.
+5. Watchlist & Alerts — saved instruments and rule-based monitoring.
+6. Services & About — methodology, data sources, disclosures and product information.
+
+Terms, privacy and risk disclosures belong in the footer, not primary navigation.
+
+## 2. Repository audit — current observed state
+
+Audit performed against the current `main` branch.
+
+### 2.1 Repository structure
+
+| Path | Current purpose / observation |
+|---|---|
+| `app.py` | Main Streamlit application; approximately 52 KB and contains UI, market retrieval, import parsing, portfolio analytics and page routing in one module. |
+| `atlas/engine.py` | Existing reusable portfolio, risk, Monte Carlo, backtest and CSV validation functions. |
+| `static/atlas.css` | Existing ATLAS styling and market ticker/floating terminal styling. |
+| `assets/app.js` | JavaScript for a separate static-page portfolio experience; not the Streamlit app's main interaction layer. |
+| `assets/style.css` | Styling for the separate static HTML experience. |
+| `index.html` | Separate static website artifact. Streamlit Community Cloud runs `app.py`; this file is not the deployed app entry point. |
+| `data/` | Currently contains a portfolio import template. |
+| `tests/test_engine.py` | Four small tests for demo data, portfolio metrics, risk metrics and backtesting. |
+| `.github/workflows/ci.yml` | Python compile check. |
+| `.github/workflows/tests.yml` | Pytest workflow. |
+| `.streamlit/config.toml` | Dark theme, static serving enabled, upload size set to 50 MB. |
+| `requirements.txt` | Streamlit, Pandas, NumPy, Plotly, yfinance, openpyxl and xlrd. |
+| `.python-version` | Python 3.11. |
+
+### 2.2 Existing functionality
+
+- Streamlit navigation currently exposes Home, Portfolio Review, Services and About.
+- Home includes index and constituent quote retrieval, market breadth, constituent table and leaders/laggards.
+- The current hard-coded equity universe is NIFTY 50, not NIFTY 500.
+- Market quote retrieval is implemented with yfinance using 5-minute and daily fallbacks. This must be described as indicative/delayed/third-party data, not an exchange-authorised live feed.
+- Portfolio uploads support CSV and Excel, broker worksheet header detection, column alias mapping and duplicate-symbol consolidation.
+- Portfolio Review calculates allocation, cost basis, P&L and some historical risk diagnostics from downloaded prices.
+- Risk ranking is relative to the imported holdings and based on volatility and drawdown; it is not a fundamental stock-quality score.
+- Historical portfolio performance is a current-weight proxy, not a transaction-based, time-weighted account return.
+- No persistent transaction ledger, user database, authentication, broker integration, licensed exchange feed or production alert delivery is established.
+
+### 2.3 Quality and architecture findings
+
+**P0 — correctness and trust**
+- The app has one large module containing UI, provider calls, parsing and analytical logic. This increases regression risk and makes independent testing difficult.
+- Current data retrieval is tied directly to yfinance. There is no provider-neutral interface, source registry, freshness contract or instrument master.
+- NIFTY 50 is hard-coded; NIFTY 500 membership, constituent effective dates and symbol changes are not managed.
+- Quote records need explicit exchange/session timestamps, data age, provider attribution and a consistent delayed/EOD label.
+- Portfolio price coverage, corporate actions, missing observations and adjusted/unadjusted price semantics need explicit treatment.
+- The import path needs broker-specific fixtures and regression tests, including the supplied holdings workbook layout.
+
+**P1 — analytical completeness**
+- No individual stock research service exists yet.
+- No fundamental statements/ratios/valuation pipeline exists.
+- No sector and peer classification service exists.
+- No event/news ingestion or entity matching exists.
+- Portfolio return attribution and transaction-ledger accounting are not implemented.
+- Existing risk metrics need methodology review and tests for sparse histories, missing symbols, non-synchronous returns and portfolio coverage.
+
+**P2 — experience and maintainability**
+- Navigation and module layout need to expand without changing the established dark navy / blue accent / ATLAS identity.
+- Streamlit app and static HTML artefact should have explicitly separate roles; avoid accidentally deploying or testing the wrong entry point.
+- CSS is partly embedded in `app.py` and partly in `static/atlas.css`; consolidate the design system and remove conflicting legacy selectors only after visual regression review.
+- The existing CI compiles only `app.py`; add package-wide compile, lint/type checks where practical, tests and app smoke tests.
+- Streamlit Community Cloud deployment and browser behaviour must be verified separately from GitHub Actions.
+
+### 2.4 Immediate architecture constraints
+
+- Keep Streamlit as the deployed application and `app.py` as the entry point.
+- Do not introduce a mandatory separate FastAPI server in this phase.
+- Keep analytical and data services in importable `atlas/` modules.
+- Keep provider credentials in Streamlit secrets/environment variables; never commit secrets.
+- Use delayed/EOD data initially. Do not label yfinance quotes as live exchange data.
+- Do not scrape proprietary website endpoints or redistribute data without the required rights.
+- NIFTY 500 means the effective constituent universe with membership history and source metadata, not simply 500 manually typed symbols.
+- No made-up prices, financial metrics, ratings, analyst targets or portfolio values.
+
+## 3. Target repository structure
+
+The structure below is an incremental target. Existing working code should be moved in small, tested steps.
+
+```text
+ATLAS-Finance/
+├── app.py
+├── atlas/
+│   ├── __init__.py
+│   ├── config.py
+│   ├── instruments/
+│   │   ├── master.py
+│   │   └── universe.py
+│   ├── data/
+│   │   ├── contracts.py
+│   │   ├── freshness.py
+│   │   ├── cache.py
+│   │   └── providers/
+│   │       ├── base.py
+│   │       ├── yfinance_adapter.py
+│   │       └── licensed_adapter.py
+│   ├── market/
+│   │   ├── quotes.py
+│   │   ├── history.py
+│   │   ├── breadth.py
+│   │   └── sectors.py
+│   ├── technical/
+│   │   ├── indicators.py
+│   │   ├── signals.py
+│   │   └── pivots.py
+│   ├── fundamentals/
+│   │   ├── statements.py
+│   │   ├── ratios.py
+│   │   ├── valuation.py
+│   │   └── peers.py
+│   ├── portfolio/
+│   │   ├── ingestion.py
+│   │   ├── ledger.py
+│   │   ├── performance.py
+│   │   ├── risk.py
+│   │   └── attribution.py
+│   ├── research/
+│   │   ├── events.py
+│   │   ├── news.py
+│   │   └── scoring.py
+│   └── engine.py
+├── pages/                  # Optional only if Streamlit multipage routing is adopted
+├── static/
+│   └── atlas.css
+├── data/
+│   ├── templates/
+│   └── reference/          # Only redistributable/reference data
+├── tests/
+│   ├── fixtures/
+│   ├── unit/
+│   ├── integration/
+│   └── smoke/
+├── docs/
+│   ├── IMPLEMENTATION_ROADMAP.md
+│   ├── DATA_DICTIONARY.md
+│   ├── DATA_PROVIDER_REGISTER.md
+│   └── METHODOLOGY.md
+├── .streamlit/config.toml
+├── requirements.txt
+└── README.md
+```
+
+Do not create all directories as empty placeholders. Add each module when its first tested implementation is ready.
+
+## 4. Phased implementation plan
+
+### Phase 0 — Audit, correctness baseline and release gates
+
+**Scope**
+- Freeze the current design baseline and capture screenshots of Home and Portfolio Review.
+- Confirm the real Streamlit entry point and Community Cloud branch/configuration.
+- Add test fixtures for supported broker workbooks, including multi-sheet and title/summary rows.
+- Add tests for import mapping, duplicate holdings, missing cost basis, invalid rows and empty files.
+- Add tests for portfolio calculations, missing price coverage, date alignment and risk calculations.
+- Make CI compile all Python modules and run the full test suite.
+- Document the current data provider, timestamp and delayed-data limitations.
+
+**Exit criteria**
+- Existing upload regression tests pass.
+- No empty portfolio causes an exception.
+- All current workflows pass.
+- No misleading live-data labels.
+- Baseline screenshots and known defects are documented.
+
+### Phase 1 — NIFTY 500 instrument master and data contracts
+
+**Scope**
+- Define canonical instrument identity: exchange, symbol, company name, ISIN, instrument type and currency.
+- Add NIFTY 500 constituent import with source, retrieval timestamp and effective membership date.
+- Support symbol changes, delisted/renamed instruments and historical membership.
+- Define standard quote, OHLCV, financial statement and corporate-event schemas.
+- Define provider status: delayed, end-of-day, stale, unavailable or licensed real-time.
+- Add provider-neutral adapter interfaces and caching rules.
+
+**Exit criteria**
+- Universe count and constituents reconcile to the chosen source snapshot.
+- Duplicate symbols and unresolved mappings are surfaced.
+- Every returned quote has a provider, timestamp and freshness status.
+- No provider-specific fields leak into the UI contract.
+
+### Phase 2 — Market data and Home terminal
+
+**Scope**
+- Fetch index and NIFTY 500 constituent EOD/delayed quotes.
+- Add historical OHLCV retrieval and cache.
+- Build Home index overview, market breadth, sector performance, heatmap, movers and volume activity.
+- Build the slow top-edge market tape using the same quote service.
+- Add search and navigation from market rows to stock profiles.
+- Show data age and market-session status prominently.
+
+**Exit criteria**
+- Quotes, changes and timestamps are internally consistent.
+- Missing symbols show unavailable rather than zero.
+- Market breadth excludes missing observations.
+- Data refresh is rate-limited and cached.
+- Home remains responsive under partial provider failure.
+
+### Phase 3 — Stock Intelligence: company and chart
+
+**Scope**
+- NIFTY 500 company search and instrument profile.
+- Interactive OHLCV chart, selectable periods and timeframes supported by data.
+- Volume and chart overlays.
+- SMA/EMA, RSI, MACD, Bollinger Bands, ATR, ADX and pivot levels.
+- Technical signal explanations with reproducible rules.
+- Historical returns, volatility and drawdown.
+- Watchlist add/remove.
+
+**Exit criteria**
+- Indicator outputs reconcile with independent test fixtures.
+- Signals identify timeframe, input data and calculation timestamp.
+- Chart never fabricates missing candles.
+- No unsupported intraday intervals are displayed.
+
+### Phase 4 — Stock Intelligence: fundamentals and company research
+
+**Scope**
+- Source-backed annual and quarterly income statement, balance sheet and cash flow.
+- Normalised ratios, growth rates and margins.
+- P/E, P/B and EV/EBITDA where inputs are valid.
+- Shareholding and promoter pledge history where source data is available.
+- Peer comparison and sector benchmarks.
+- Corporate actions, earnings history and announcement timeline.
+- Transparent fundamental quality and valuation assessments.
+
+**Exit criteria**
+- Every figure has period, unit, basis and source.
+- Consolidated and standalone data are not mixed.
+- Missing data is not imputed as zero.
+- Scoring methodology and limitations are visible.
+- No analyst consensus is displayed without a licensed/traceable source.
+
+### Phase 5 — Portfolio Review 2.0
+
+**Scope**
+- Preserve the current holdings import workflow.
+- Add transaction ledger for buys, sells, fees, taxes and cash flows.
+- Define realised and unrealised P&L accounting method.
+- Calculate time-weighted and money-weighted returns when source data permits.
+- Benchmark comparison and contribution attribution.
+- Position, sector, industry and factor concentration.
+- Volatility, beta, drawdown, historical VaR and expected shortfall.
+- Scenario and stress testing.
+- Evidence-based rebalancing suggestions with explicit assumptions and estimated costs.
+
+**Exit criteria**
+- Ledger balances reconcile to imported statements.
+- Returns reconcile to transaction/cash-flow test cases.
+- Risk coverage is explicit.
+- Rebalance recommendations show current and proposed weights, trade sizes and constraints.
+- No trade is executed.
+
+### Phase 6 — Market Scanners
+
+**Scope**
+- Fundamental filters.
+- Technical filters.
+- Earnings/event-driven filters.
+- Custom scanner builder.
+- Saved scans and CSV export.
+- Result-to-stock-profile navigation.
+
+**Exit criteria**
+- Every scan has documented fields, operators and data timestamp.
+- Scan results can be reproduced from the same input snapshot.
+- No look-ahead bias in historical scanner evaluation.
+
+### Phase 7 — Watchlists and Alerts
+
+**Scope**
+- Watchlists and saved research.
+- Price, volume, technical, earnings and corporate-event triggers.
+- Portfolio concentration and risk triggers.
+- In-app alerts first; external delivery only after identity and notification infrastructure is ready.
+
+**Exit criteria**
+- Alert conditions are deterministic and testable.
+- Duplicate notifications are controlled.
+- Trigger time, data time and rule are visible.
+
+### Phase 8 — Quant research and AI-assisted analysis
+
+**Scope**
+- Backtesting with costs, slippage and execution assumptions.
+- Walk-forward and out-of-sample evaluation.
+- Benchmark and factor comparison.
+- Portfolio optimisation under explicit constraints.
+- Monte Carlo and historical stress scenarios.
+- AI summaries grounded in retrieved company and portfolio data, with citations and uncertainty.
+
+**Exit criteria**
+- No look-ahead or survivorship bias is silently ignored.
+- Costs and corporate actions are modelled or clearly excluded.
+- AI cannot invent unavailable metrics.
+- Research outputs are reproducible and source traceable.
+
+### Phase 9 — Production readiness
+
+**Scope**
+- Authentication and private workspaces.
+- Secure secrets, encryption and session isolation.
+- Retention, export and deletion controls.
+- Backups, monitoring, error reporting and recovery.
+- Data licensing review and source attribution.
+- Security, performance and accessibility checks.
+- Legal review of privacy, terms and financial-risk disclosures.
+
+**Exit criteria**
+- Security and privacy controls independently tested.
+- Provider terms permit intended use.
+- Recovery and monitoring procedures documented.
+- Release can be rolled back.
+
+## 5. Data provider strategy
+
+The initial hybrid strategy has two stages.
+
+**Stage A — development and delayed/EOD**
+- Use the current third-party adapter only as an indicative development source.
+- Clearly label source, timestamp and data delay.
+- Keep provider-specific logic behind an adapter.
+- Use historical datasets for indicator and portfolio testing.
+
+**Stage B — licensed production data**
+- Evaluate exchange-authorised or licensed providers for prices, historical OHLCV, fundamentals, shareholding, corporate actions and news.
+- Compare coverage, timestamp, corporate-action handling, rate limits, redistribution rights, commercial use and pricing.
+- Do not assume a broker API grants rights to redistribute data to all ATLAS users.
+- Do not scrape Moneycontrol, Zerodha or Streak proprietary endpoints.
+
+A provider decision is a formal gate. No live-data claim until the entitlement and latency are verified.
+
+## 6. UI and design rules
+
+- Preserve the current navy/blue ATLAS identity, typography and logo.
+- Keep the top ticker fixed and slow; ticker values must come from the shared quote service.
+- Use dense but readable market tables and clear financial units.
+- Use a consistent 8/16/24/32 px spacing scale.
+- One intentional blue accent; green/red reserved for market direction and risk status.
+- Avoid excessive gradients, decorative AI-style cards and fabricated dashboard metrics.
+- Make charts and tables responsive with horizontal overflow where needed.
+- Every research module must have loading, empty, stale-data, partial-data and provider-error states.
+- Navigation should not reset the user's portfolio analysis state.
+
+## 7. Initial delivery order
+
+The first implementation increment should not attempt to build all modules. It should deliver:
+
+1. Phase 0 test and repository baseline.
+2. Phase 1 instrument master and data contracts.
+3. A minimal Phase 2 quote service using the existing data source, with explicit delayed/EOD labelling.
+4. Home market terminal wired to that service.
+5. A first Stock Intelligence profile with historical chart and technical indicators.
+
+Only after these pass should fundamentals, ledger accounting and the full portfolio review expansion proceed.
+
+## 8. Current known release limitations
+
+- The current repository is not a complete NIFTY 500 research platform.
+- The current market universe is NIFTY 50.
+- Current quotes use yfinance; they are not an exchange-authorised live feed.
+- Fundamentals, valuation, peer research and company-event ingestion are not yet implemented as production services.
+- Portfolio history is a current-weight proxy and not transaction-based account performance.
+- No persistent user database or authentication exists.
+- Streamlit Community Cloud runtime must be checked independently from GitHub Actions.
+
+## 9. Definition of done
+
+A feature is complete only when:
+- its source and data contract are documented;
+- calculations have unit tests and relevant integration tests;
+- missing/stale data is handled explicitly;
+- UI states are tested;
+- the GitHub quality gate passes;
+- Streamlit Community Cloud deployment is checked;
+- the feature has been reviewed in the hosted application.
+
+**No feature should be described as live, production-ready, accurate or complete solely because its code has been committed.**
