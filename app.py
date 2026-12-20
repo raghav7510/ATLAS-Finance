@@ -193,7 +193,13 @@ page=st.session_state.atlas_page
 holdings,total=analyse(st.session_state.atlas_holdings.copy())
 cost=holdings["Cost value"].sum(min_count=1); pnl=holdings["P&L"].sum(min_count=1)
 ret=(total/cost-1)*100 if pd.notna(cost) and cost>0 else np.nan
-top=float(holdings["Weight %"].max()); topname=str(holdings.iloc[0]["Symbol"])
+# Empty portfolios are a valid first-run state; never index a nonexistent holding.
+if holdings.empty:
+    top=0.0
+    topname="—"
+else:
+    top=float(holdings["Weight %"].max())
+    topname=str(holdings.iloc[0]["Symbol"])
 
 if page=="Home":
     hero("INDEPENDENT EQUITY RESEARCH WORKSPACE","Research with <em>discipline.</em>","ATLAS brings Indian market context, portfolio diagnostics and structured research into one focused workspace. Understand the market. Review your holdings. Make your own decisions with better evidence.")
