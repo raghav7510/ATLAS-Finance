@@ -347,6 +347,13 @@ Implemented in the existing Streamlit Portfolio Review workspace:
 - Added unit tests for formulas, missing data, invalid values, provenance, multi-company periods and filter behaviour.
 - This is filing-referenced manual input, not automated regulatory-data ingestion or independent verification of transcription. See `docs/BANK_NBFC_SCREENING.md`.
 
+
+**Filing-linked operating-metric import delivered**
+- Added a strict JSON-response normalizer for source-linked bank/NBFC operating observations: NIM, GNPA, NNPA, PCR, credit cost, CRAR, Tier 1/Tier 2/CET1 and AUM.
+- Preserves metric ID, source filing URL or filing identifier, source quote/page, confidence, reporting date, disclosure/cache timestamps, scope, frequency, book, loan base and asset base.
+- Rejects stale payloads and quarantines unsupported metrics, ambiguous units, missing dates/evidence and low-confidence observations.
+- Added Streamlit import, review, quarantine diagnostics and normalized CSV export, plus regression tests.
+- **Integration boundary:** the ChatGPT/DalalOS connector is not callable from the standalone Streamlit deployment. Current workflow imports a raw provider JSON export; direct scheduled refresh requires an authorised API endpoint and credentials. No undocumented endpoint or private credential has been assumed. See `docs/OPERATING_METRICS_INGESTION.md`.
 **Still open:** automated and source-verified bank/NBFC data ingestion, insurer-specific solvency/combined-ratio analysis, statement-scope/unit contracts for the generic Yahoo feed, corporate-action comparability, Yahoo-versus-filing numerical parity, valuation filters, liquidity/volume-quality checks, earnings/event scanners, saved scans and reproducibility against historical data snapshots.
 
 **Scope**
