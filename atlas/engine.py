@@ -96,7 +96,9 @@ def _matched_portfolio(holdings: pd.DataFrame, wide: pd.DataFrame):
     total_cost = float(h["cost_value"].sum())
     known = h.loc[h["price_available"]]
     matched_value = float(known["market_value"].sum())
-    total_value = float(matched_value + h.loc[~h["price_available"], "cost_value"].sum())
+    # Do not substitute average cost for a missing current market price.
+    # A full portfolio market value is only available at 100% price coverage.
+    total_value = matched_value if len(known) == len(h) else np.nan
     coverage = float(h.loc[h["price_available"], "cost_value"].sum() / total_cost * 100) if total_cost else 0.0
     return h, known, total_value, total_cost, coverage
 
@@ -134,6 +136,7 @@ def portfolio_metrics(holdings: pd.DataFrame, prices: pd.DataFrame) -> dict:
     curve = pd.DataFrame({"date": returns.index, "value": curve_values.to_numpy()})
     return {
         "market_value": value,
+        "matched_market_value": float(known["market_value"].sum()),
         "cost_basis": cost,
         "pnl": pnl if len(known) == len(h) else np.nan,
         "return_pct": (pnl / float(known["cost_value"].sum()) * 100) if len(known) == len(h) and known["cost_value"].sum() > 0 else np.nan,
