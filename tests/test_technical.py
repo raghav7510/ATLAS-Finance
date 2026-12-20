@@ -36,7 +36,7 @@ def test_indicator_output_has_expected_columns_and_preserves_index():
 
 
 def test_indicator_warmup_periods_remain_missing():
-    result = calculate_indicators(ohlcv(30))
+    result = calculate_indicators(ohlcv(40))
     assert result["sma_50"].isna().all()
     assert result["sma_20"].first_valid_index() == result.index[19]
     assert result["macd_signal"].notna().any()
