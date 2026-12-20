@@ -164,7 +164,7 @@ def fetch_market_quotes():
         if len(fast_close)>=2:
             last=float(fast_close.iloc[-1]); stamp=fast_close.index[-1]
             feed="Yahoo Finance · 5-minute interval · third-party"
-            base=float(slow_close.iloc[-1]) if len(slow_close)>=1 else float(fast_close.iloc[-2])
+            base=float(slow_close.iloc[-2]) if len(slow_close)>=2 else float(fast_close.iloc[-2])
         elif len(slow_close)>=1:
             last=float(slow_close.iloc[-1]); stamp=slow_close.index[-1]
             feed="Yahoo Finance · daily · third-party"
