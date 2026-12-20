@@ -195,3 +195,57 @@ html{scroll-behavior:smooth;scroll-snap-type:y proximity;scroll-padding-top:88px
   html{scroll-padding-top:64px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto;scroll-snap-type:none}}
+
+/* Large Vault-inspired floating market terminal */
+.floating-terminal{
+  position:fixed!important;
+  z-index:99999!important;
+  top:118px!important;
+  right:24px!important;
+  width:min(390px,calc(100vw - 32px));
+  padding:21px 22px 16px;
+  border:1px solid #34445d;
+  border-radius:19px;
+  color:#edf2fc;
+  background:linear-gradient(155deg,rgba(22,33,52,.985),rgba(13,23,38,.985));
+  box-shadow:0 24px 70px rgba(0,0,0,.48),inset 0 1px rgba(255,255,255,.045);
+  backdrop-filter:blur(22px);
+  font-family:Manrope,sans-serif
+}
+.terminal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
+.terminal-identity{display:flex;align-items:center;gap:11px}
+.terminal-icon{width:39px;height:39px;display:grid;place-items:center;border-radius:12px;background:linear-gradient(145deg,#6d8cff,#3659c8);color:white;font:800 17px Sora;box-shadow:0 6px 18px #4169df44}
+.terminal-identity b{display:block;font-size:13px;letter-spacing:.01em}
+.terminal-identity small{display:block;color:#91a2bf;font-size:10px;margin-top:3px}
+.terminal-live{display:flex;align-items:center;gap:7px;border:1px solid #246454;background:#10352f;color:#5ed9b5;border-radius:22px;padding:6px 10px;font:9px 'DM Mono';letter-spacing:.08em}
+.terminal-live i{width:6px;height:6px;border-radius:50%;background:#40d6ad;box-shadow:0 0 8px #40d6ad}
+.terminal-kicker{font:9px 'DM Mono';letter-spacing:.14em;color:#8296b7}
+.terminal-price{font:800 clamp(27px,3vw,35px) Sora;letter-spacing:-.045em;color:#f4f7ff;margin:5px 0}
+.terminal-change{font:600 11px 'DM Mono'}
+.terminal-change.up,.terminal-row .up{color:#3dc69d}
+.terminal-change.down,.terminal-row .down{color:#ef7886}
+.terminal-chart-wrap{height:100px;margin:15px 0 8px;display:flex;align-items:center;border-bottom:1px solid #26354a}
+.terminal-chart{width:100%;height:88px;overflow:visible}
+.terminal-chart-empty{width:100%;text-align:center;color:#8292aa;font-size:11px}
+.terminal-periods{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:12px 0 18px}
+.terminal-periods span{text-align:center;padding:8px 3px;border:1px solid #29384e;border-radius:8px;color:#93a3bd;font:9px 'DM Mono'}
+.terminal-periods .selected{background:#416ce5;border-color:#416ce5;color:white}
+.terminal-watch-head{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #29384e;padding-top:15px;margin-bottom:3px;color:#9bacca;font:9px 'DM Mono';letter-spacing:.1em}
+.terminal-watch-head span{color:#7487a5;font-size:8px}
+.terminal-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 1px;border-bottom:1px solid #253348;font-size:11px}
+.terminal-row span{font-weight:650;color:#e5ebf6}
+.terminal-row small{display:block;color:#8496b3;font:9px 'DM Mono';margin-top:3px}
+.terminal-row b{font:600 11px 'DM Mono'}
+.terminal-foot{margin-top:12px;color:#7486a2;font:8px 'DM Mono'}
+/* Keep the card clear of the page title and collapse it into normal flow on narrow screens */
+@media(min-width:1450px){.floating-terminal{right:max(24px,calc((100vw - 1500px)/2 + 24px));top:126px!important}}
+@media(max-width:1150px) and (min-width:761px){
+ .floating-terminal{width:330px;right:14px;top:112px!important;padding:17px}
+ .terminal-chart-wrap{height:82px}
+}
+@media(max-width:760px){
+ .floating-terminal{position:relative!important;top:auto!important;right:auto!important;width:100%;max-width:none;margin:18px 0 24px;padding:17px}
+ .terminal-head{margin-bottom:17px}
+ .terminal-price{font-size:29px}
+ .terminal-chart-wrap{height:82px}
+}
