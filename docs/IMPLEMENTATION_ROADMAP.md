@@ -308,6 +308,17 @@ Implemented in the existing Streamlit Portfolio Review workspace:
 
 ### Phase 6 — Market Scanners
 
+**Implementation status — first technical scanner delivered**
+- Added a deterministic technical screening engine using validated daily OHLCV history.
+- Supports trend classification using Close/SMA-50/SMA-200, RSI-14, MACD line versus signal and volume versus 20-day average.
+- Requires 200 valid daily observations before including an instrument in the scanner results.
+- Added an on-demand Streamlit Market Scanners workspace with filter conditions, coverage diagnostics and CSV export.
+- Uses the reconciled NIFTY 500 universe when a verified snapshot is available; otherwise clearly labels the NIFTY 50 fallback.
+- History retrieval is cached for six hours and can be manually refreshed.
+- Scanner output is a rule-based discovery aid, not a recommendation or backtested strategy.
+
+**Still open:** fundamental scanner criteria, valuation filters, liquidity/volume-quality checks, earnings/event scanners, saved scans and reproducibility against historical data snapshots.
+
 **Scope**
 - Fundamental filters.
 - Technical filters.
