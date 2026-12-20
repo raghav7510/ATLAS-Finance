@@ -43,7 +43,7 @@ def normalise_ledger(frame: pd.DataFrame) -> pd.DataFrame:
     if missing:
         raise LedgerError("Ledger is missing columns: " + ", ".join(sorted(missing)) + ".")
     x = frame[list(sorted(LEDGER_COLUMNS))].copy()
-    x["date"] = pd.to_datetime(x["date"], errors="coerce")
+    x["date"] = pd.to_datetime(x["date"], errors="coerce", utc=True).dt.tz_localize(None)
     if x["date"].isna().any():
         raise LedgerError("Ledger contains invalid transaction dates.")
     x["action"] = x["action"].astype("string").str.strip().str.upper()
@@ -195,9 +195,9 @@ def xirr(cash_flows: pd.DataFrame, terminal_value: float, valuation_date: str | 
     if not np.isfinite(float(terminal_value)) or terminal_value < 0:
         raise LedgerError("Terminal value must be finite and non-negative.")
     flows = cash_flows[["date", "investor_flow"]].copy()
-    flows["date"] = pd.to_datetime(flows["date"], errors="coerce")
+    flows["date"] = pd.to_datetime(flows["date"], errors="coerce", utc=True).dt.tz_localize(None)
     flows["investor_flow"] = pd.to_numeric(flows["investor_flow"], errors="coerce")
-    valuation = pd.Timestamp(valuation_date)
+    valuation = pd.to_datetime(valuation_date, utc=True).tz_localize(None)
     if flows["date"].isna().any() or flows["investor_flow"].isna().any() or not np.isfinite(flows["investor_flow"]).all():
         raise LedgerError("Cash flows contain invalid dates or amounts.")
     flows = flows.groupby("date", as_index=False)["investor_flow"].sum()
