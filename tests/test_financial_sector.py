@@ -13,6 +13,12 @@ from atlas.financial_sector import (
 
 def bank_input():
     return pd.DataFrame({
+        "Symbol": ["BANK", "BANK"],
+        "source_reference": ["https://example.com/bank-fy25", "https://example.com/bank-fy26"],
+        "statement_scope": ["consolidated", "consolidated"],
+        "currency": ["INR", "INR"],
+        "unit_scale": [1, 1],
+        "period_type": ["annual", "annual"],
         "period_end": ["2025-03-31", "2026-03-31"],
         "net_interest_income": [100, 120],
         "average_interest_earning_assets": [5000, 6000],
@@ -38,6 +44,8 @@ def test_bank_metrics_calculate_only_sector_specific_ratios():
     assert latest["nnpa_pct"] == pytest.approx(25 / 4900 * 100)
     assert latest["provision_coverage_pct"] == pytest.approx(65 / 90 * 100)
     assert latest["capital_adequacy_pct"] == pytest.approx(18.2)
+    assert latest["source_reference"] == "https://example.com/bank-fy26"
+    assert latest["statement_scope"] == "consolidated"
     assert "ebitda_margin_pct" not in result.columns
     assert "debt_to_equity" not in result.columns
 
@@ -121,3 +129,30 @@ def test_sector_metrics_require_nonempty_frame():
         calculate_bank_metrics(pd.DataFrame())
     with pytest.raises(FinancialSectorError, match="non-empty"):
         calculate_nbfc_metrics(pd.DataFrame())
+
+
+
+def test_rejects_missing_filing_provenance_and_mixed_units():
+    frame = bank_input().drop(columns=["source_reference"])
+    with pytest.raises(FinancialSectorError, match="source_reference"):
+        calculate_bank_metrics(frame)
+    frame = bank_input()
+    frame.loc[1, "unit_scale"] = 1000000
+    with pytest.raises(FinancialSectorError, match="unit_scale"):
+        calculate_bank_metrics(frame)
+
+
+def test_rejects_mixed_statement_scope_within_one_company():
+    frame = bank_input()
+    frame.loc[1, "statement_scope"] = "standalone"
+    with pytest.raises(FinancialSectorError, match="statement_scope"):
+        calculate_bank_metrics(frame)
+
+
+def test_calculates_multiple_companies_without_cross_company_period_conflict():
+    frame = pd.concat([bank_input(), bank_input().assign(Symbol="BANK2")], ignore_index=True)
+    result = calculate_bank_metrics(frame)
+    assert len(result) == 4
+    assert set(result["Symbol"]) == {"BANK", "BANK2"}
+    passed = filter_banks(result, min_nim_pct=1.9)
+    assert set(passed["Symbol"]) == {"BANK", "BANK2"}
