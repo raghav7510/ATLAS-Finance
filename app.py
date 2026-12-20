@@ -449,17 +449,117 @@ elif page=="Portfolio Review":
             with st.expander("Data validation notes",expanded=True):
                 for issue in st.session_state.atlas_issues: st.warning(issue)
         st.download_button("Export portfolio analysis",h.to_csv(index=False).encode("utf-8"),"atlas-portfolio-analysis.csv","text/csv")
-        heading("Portfolio diagnostics","Initial construction checks. Further risk and rebalancing analysis will use your selected risk profile.")
-        weights=h["Weight %"].to_numpy(); top=float(weights.max()); top3=float(np.sort(weights)[-3:].sum()); n=len(h)
+        heading("Portfolio intelligence","Historical risk, concentration, momentum and practical portfolio-improvement actions.")
+        profile_col,horizon_col=st.columns(2)
+        with profile_col:
+            risk_profile=st.selectbox("Risk profile",["Conservative","Balanced","Growth-oriented"],index=1,key="atlas_risk_profile")
+        with horizon_col:
+            horizon=st.selectbox("Investment horizon",["Under 2 years","2–5 years","5–7 years","7+ years"],index=2,key="atlas_horizon")
+        with st.spinner("Analysing available one-year price history for your holdings…"):
+            try:
+                hist=fetch_portfolio_history(h["Symbol"].tolist())
+            except Exception:
+                hist=pd.DataFrame()
+        available=[sym for sym in h["Symbol"] if sym in hist.columns] if not hist.empty else []
+        risk_table=pd.DataFrame()
+        portfolio_daily=pd.Series(dtype=float)
+        if available:
+            prices=hist[available].dropna(how="all")
+            returns=prices.pct_change(fill_method=None).replace([np.inf,-np.inf],np.nan)
+            weights_map=h.set_index("Symbol")["Weight %"].to_dict()
+            matched_weights=pd.Series({sym:weights_map[sym] for sym in available},dtype=float)
+            coverage=float(matched_weights.sum())
+            matched_weights=matched_weights/matched_weights.sum()
+            portfolio_daily=returns[available].mul(matched_weights,axis=1).sum(axis=1,min_count=1).dropna()
+            rows=[]
+            for sym in available:
+                r=returns[sym].dropna()
+                if len(r)<30: continue
+                vol=float(r.std(ddof=1)*np.sqrt(252)*100)
+                wealth=(1+r).cumprod()
+                dd=float(((wealth/wealth.cummax())-1).min()*100)
+                last=float(prices[sym].dropna().iloc[-1])
+                first=float(prices[sym].dropna().iloc[0])
+                momentum=float((last/first-1)*100) if first>0 else np.nan
+                ma50=float(prices[sym].dropna().tail(50).mean()) if len(prices[sym].dropna())>=50 else np.nan
+                ma200=float(prices[sym].dropna().tail(200).mean()) if len(prices[sym].dropna())>=200 else np.nan
+                trend="Above 50D & 200D" if pd.notna(ma200) and last>ma50>ma200 else ("Below long-term trend" if pd.notna(ma200) and last<ma200 else "Mixed / limited history")
+                rows.append({"Symbol":sym,"Weight %":weights_map[sym],"Annualised volatility %":vol,"Max drawdown %":dd,"1Y price change %":momentum,"Trend":trend})
+            if rows:
+                risk_table=pd.DataFrame(rows)
+                # Relative risk score ranks holdings within this portfolio; it is not a probability of loss.
+                vol_rank=risk_table["Annualised volatility %"].rank(pct=True)
+                dd_rank=risk_table["Max drawdown %"].abs().rank(pct=True)
+                risk_table["Relative risk score"]=(100*(.55*vol_rank+.45*dd_rank)).round(0).astype(int)
+                risk_table["Risk band"]=pd.cut(risk_table["Relative risk score"],[-1,33,66,101],labels=["Lower","Moderate","Higher"])
+                risk_table=risk_table.sort_values(["Relative risk score","Weight %"],ascending=[False,False])
+                portfolio_vol=float(portfolio_daily.std(ddof=1)*np.sqrt(252)*100) if len(portfolio_daily)>2 else np.nan
+                portfolio_var=float(-np.quantile(portfolio_daily,.05)*100) if len(portfolio_daily)>20 else np.nan
+                wealth=(1+portfolio_daily).cumprod()
+                portfolio_dd=float(((wealth/wealth.cummax())-1).min()*100) if len(wealth)>2 else np.nan
+                c1,c2,c3,c4=st.columns(4)
+                with c1: metric("HISTORY COVERAGE",f"{coverage:.1f}%","Portfolio weight with price history")
+                with c2: metric("ANNUALISED VOLATILITY",f"{portfolio_vol:.1f}%" if pd.notna(portfolio_vol) else "N/A","Weighted daily-return proxy")
+                with c3: metric("DAILY VaR · 95%",f"{portfolio_var:.2f}%" if pd.notna(portfolio_var) else "N/A","Historical one-day loss threshold")
+                with c4: metric("HISTORICAL DRAWDOWN",f"{portfolio_dd:.1f}%" if pd.notna(portfolio_dd) else "N/A","From reconstructed return series")
+                st.caption("Risk estimates use up to one year of available daily adjusted prices. Portfolio history is a current-weight proxy, not a time-weighted account return. VaR is not a maximum-loss estimate.")
+                heading("Holding-level risk ranking","Higher scores mean higher observed volatility and drawdown relative to the other holdings in this portfolio.")
+                display_risk=risk_table.copy()
+                st.dataframe(display_risk.style.format({"Weight %":"{:.2f}%","Annualised volatility %":"{:.1f}%","Max drawdown %":"{:.1f}%","1Y price change %":"{:+.1f}%"}),use_container_width=True,hide_index=True)
+                riskiest=risk_table.iloc[0]
+                strongest=risk_table.sort_values(["1Y price change %","Relative risk score"],ascending=[False,True]).iloc[0]
+                x1,x2=st.columns(2)
+                with x1:
+                    panel_open("RISK WATCH","Highest observed risk")
+                    st.markdown(f"**{riskiest['Symbol']}** has the highest relative risk score (**{int(riskiest['Relative risk score'])}/100**) in the holdings with sufficient history. Annualised volatility: **{riskiest['Annualised volatility %']:.1f}%**; historical drawdown: **{riskiest['Max drawdown %']:.1f}%**.")
+                    panel_close()
+                with x2:
+                    panel_open("HISTORICAL LEADER","Strongest recent price profile")
+                    st.markdown(f"**{strongest['Symbol']}** has the strongest one-year price change among holdings with sufficient history (**{strongest['1Y price change %']:+.1f}%**). This is a historical momentum observation, not a declaration that it is the best or safest stock to buy.")
+                    panel_close()
+            else:
+                st.warning("Price history was returned, but fewer than 30 usable daily observations were available for the holdings.")
+        else:
+            st.warning("Historical price data could not be retrieved for the uploaded holdings. Your statement-based allocation and P&L remain available; historical risk cannot be estimated reliably until data is available.")
+        heading("Portfolio construction review","A practical review of concentration and the selected risk profile.")
+        weights=h["Weight %"].to_numpy()
+        top=float(weights.max()); top3=float(np.sort(weights)[-min(3,len(weights)):].sum()); n=len(h)
+        target={"Conservative":15,"Balanced":20,"Growth-oriented":30}[risk_profile]
         flags=[]
-        if top>25: flags.append(("HIGH",f'{h.iloc[0].Symbol} is {top:.1f}% of portfolio value. Review single-stock concentration.'))
-        if top3>60: flags.append(("HIGH",f"Your three largest positions account for {top3:.1f}% of portfolio value. Check sector and factor overlap."))
-        if n<5: flags.append(("MEDIUM",f"Only {n} unique positions are present. Diversification may be limited."))
-        if h["Cost value"].isna().any(): flags.append(("HIGH","Some cost-basis data is missing; portfolio P&L is incomplete."))
-        if not flags: flags.append(("REVIEW","No major concentration threshold was breached by this simple screen. This does not establish that the portfolio is low-risk."))
-        for level,msg in flags: (st.error if level=="HIGH" else st.warning)(f"{level} · {msg}")
-        st.caption("Prices are taken from your uploaded statement. Automatic individual-holding repricing is not enabled in this build.")
+        if top>target:
+            flags.append(("HIGH",f"{h.iloc[0].Symbol} is {top:.1f}% of the portfolio, above the {target}% single-position review threshold for a {risk_profile.lower()} profile. Consider whether this exposure is intentional before adding more."))
+        if top3>55:
+            flags.append(("MEDIUM",f"Your three largest positions represent {top3:.1f}% of portfolio value. Check whether they share sector, rate, commodity or business-cycle risks."))
+        if n<8:
+            flags.append(("MEDIUM",f"The portfolio has {n} positions. Diversification may be limited; adding more names is not automatically better unless they bring genuinely different risk exposures."))
+        if risk_table.empty:
+            flags.append(("REVIEW","Individual-stock historical risk is unavailable. Do not interpret statement P&L as a risk measure."))
+        elif (risk_table["Risk band"]=="Higher").any():
+            names=", ".join(risk_table.loc[risk_table["Risk band"]=="Higher","Symbol"].head(3).tolist())
+            flags.append(("REVIEW",f"Relative high-risk holdings: {names}. Review position size, liquidity and the underlying investment thesis."))
+        for level,msg in flags:
+            (st.error if level=="HIGH" else st.warning if level=="MEDIUM" else st.info)(f"{level} · {msg}")
+        heading("Forward plan","Guidance should reflect your time horizon and capacity to absorb losses.")
+        guidance=[]
+        if risk_profile=="Conservative":
+            guidance += ["Prioritise capital preservation, liquidity and lower portfolio drawdown; avoid allowing a single volatile position to dominate.","Review whether concentrated single-stock exposure is appropriate; consider diversified instruments only after checking their costs and risks."]
+        elif risk_profile=="Balanced":
+            guidance += ["Keep a deliberate core/satellite structure and set position-size limits before adding to winners.","Rebalance when a holding breaches its target allocation or when the original investment thesis changes—not simply because of short-term price noise."]
+        else:
+            guidance += ["Accept higher volatility only where the business thesis, valuation and downside case are documented.","Use position sizing and a cash reserve so that one adverse earnings event does not impair the entire portfolio."]
+        if horizon in ["Under 2 years","2–5 years"]:
+            guidance.append("For this horizon, match equity exposure to the date the money is needed; avoid relying on volatile equities for near-term liabilities.")
+        else:
+            guidance.append("For a longer horizon, review business quality, earnings growth, cash conversion, leverage, valuation and governance at each results cycle.")
+        guidance += ["Before any new purchase, record the thesis, valuation range, expected catalyst, downside case and condition that would invalidate the thesis.","Compare holdings against a suitable benchmark and review sector overlap, liquidity, taxes and transaction costs before rebalancing."]
+        for item in guidance: st.markdown("- "+item)
+        st.caption("ATLAS provides research and portfolio diagnostics, not personalised regulated investment advice. Historical risk and momentum do not establish future returns. Fundamental quality and valuation checks are required before describing any stock as attractive.")
+        if st.button("Refresh historical risk data",key="refresh_portfolio_risk"):
+            fetch_portfolio_history.clear()
+            st.rerun()
+        st.markdown('<div class="smallnote">Market values use the uploaded statement. Historical risk is calculated only where provider price history is available; unavailable symbols are explicitly excluded and coverage is shown.</div>',unsafe_allow_html=True)
     
+
 elif page=="Services":
     hero("WHAT ATLAS OFFERS / RESEARCH SERVICES","A connected research <em>workflow.</em>","ATLAS is designed to help investors and analysts move from market observation to portfolio measurement and structured research. These are the current capabilities and the roadmap—not claims that unfinished tools are already operational.")
     services=[
