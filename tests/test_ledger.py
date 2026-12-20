@@ -1,0 +1,95 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from atlas.ledger import (
+    LedgerError,
+    normalise_ledger,
+    portfolio_valuation,
+    process_ledger,
+    xirr,
+)
+
+
+def ledger(rows):
+    return pd.DataFrame(rows, columns=[
+        "date", "action", "symbol", "quantity", "price", "fees", "taxes", "amount"
+    ])
+
+
+def test_fifo_realised_pnl_and_open_position_cost_basis():
+    frame = ledger([
+        ["2026-01-01", "DEPOSIT", "", np.nan, np.nan, 0, 0, 10000],
+        ["2026-01-02", "BUY", "INFY", 10, 100, 10, 0, np.nan],
+        ["2026-01-03", "BUY", "INFY", 5, 120, 0, 0, np.nan],
+        ["2026-01-04", "SELL", "INFY", 12, 130, 5, 0, np.nan],
+    ])
+    result = process_ledger(frame)
+    # FIFO cost released: 10*101 + 2*120 = 1,250; net proceeds = 1,555.
+    assert result.realised_pnl == pytest.approx(305)
+    assert result.positions.iloc[0]["quantity"] == pytest.approx(3)
+    assert result.positions.iloc[0]["cost_basis"] == pytest.approx(360)
+    assert result.positions.iloc[0]["average_cost"] == pytest.approx(120)
+    assert result.cash_balance == pytest.approx(10000 - 1010 - 600 + 1555)
+
+
+def test_sell_cannot_exceed_available_quantity():
+    frame = ledger([
+        ["2026-01-01", "BUY", "TCS", 2, 100, 0, 0, np.nan],
+        ["2026-01-02", "SELL", "TCS", 3, 110, 0, 0, np.nan],
+    ])
+    with pytest.raises(LedgerError, match="exceeds available"):
+        process_ledger(frame)
+
+
+def test_normalise_rejects_invalid_action_and_negative_fees():
+    frame = ledger([["2026-01-01", "TRANSFER", "INFY", 1, 100, 0, 0, np.nan]])
+    with pytest.raises(LedgerError, match="Action must"):
+        normalise_ledger(frame)
+    frame.loc[0, "action"] = "BUY"
+    frame.loc[0, "fees"] = -1
+    with pytest.raises(LedgerError, match="non-negative"):
+        normalise_ledger(frame)
+
+
+def test_dividend_and_external_flows_are_separated():
+    frame = ledger([
+        ["2026-01-01", "DEPOSIT", "", np.nan, np.nan, 0, 0, 1000],
+        ["2026-01-02", "BUY", "INFY", 2, 100, 0, 0, np.nan],
+        ["2026-02-01", "DIVIDEND", "INFY", np.nan, np.nan, 0, 0, 20],
+        ["2026-03-01", "WITHDRAWAL", "", np.nan, np.nan, 0, 0, 100],
+    ])
+    result = process_ledger(frame)
+    assert result.dividend_income == pytest.approx(20)
+    assert result.cash_balance == pytest.approx(720)
+    assert result.external_flows["investor_flow"].tolist() == pytest.approx([-1000, 100])
+
+
+def test_valuation_does_not_fabricate_missing_prices():
+    frame = ledger([
+        ["2026-01-01", "DEPOSIT", "", np.nan, np.nan, 0, 0, 1000],
+        ["2026-01-02", "BUY", "INFY", 2, 100, 0, 0, np.nan],
+        ["2026-01-03", "BUY", "TCS", 1, 200, 0, 0, np.nan],
+    ])
+    result = process_ledger(frame)
+    marked = portfolio_valuation(result, {"INFY": 120})
+    assert marked["price_coverage_pct"] == pytest.approx(50)
+    assert np.isnan(marked["market_value"])
+    assert np.isnan(marked["unrealised_pnl"])
+
+
+def test_xirr_known_one_year_return():
+    flows = pd.DataFrame({
+        "date": pd.to_datetime(["2025-01-01"]),
+        "investor_flow": [-1000.0],
+    })
+    assert xirr(flows, 1100, "2026-01-01") == pytest.approx(9.971, abs=0.02)
+
+
+def test_xirr_rejects_flows_without_both_signs():
+    flows = pd.DataFrame({
+        "date": pd.to_datetime(["2025-01-01"]),
+        "investor_flow": [-1000.0],
+    })
+    with pytest.raises(LedgerError, match="at least one investment outflow"):
+        xirr(flows, 0, "2026-01-01")
