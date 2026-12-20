@@ -10,6 +10,7 @@ from atlas.market_data import MarketDataError, YahooFinanceProvider
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
 from atlas.market_analytics import market_breadth, sector_performance
 from atlas.technical import calculate_indicators
+from atlas.fundamentals import FundamentalsError, YahooFundamentalsProvider, calculate_fundamental_metrics
 
 st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
 
@@ -124,6 +125,10 @@ def fetch_portfolio_history(symbols):
     if not columns:
         return pd.DataFrame()
     return pd.DataFrame(columns).sort_index().dropna(axis=1,how="all").dropna(how="all")
+
+@st.cache_data(ttl=21600,show_spinner=False)
+def fetch_fundamental_statements(symbol,frequency="annual"):
+    return YahooFundamentalsProvider().get_statements(symbol,frequency=frequency)
 
 @st.cache_data(ttl=1800,show_spinner=False)
 def fetch_stock_history(symbol,period="2y"):
@@ -304,8 +309,8 @@ if "atlas_page" not in st.session_state: st.session_state.atlas_page="Home"
 
 # Header and real navigation
 st.markdown('<div class="brandbar"><div class="brand"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4 35 20 20 36 5 20Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M20 11 28 20 20 29 12 20Z" fill="currentColor" opacity=".95"/><circle cx="20" cy="20" r="2.3" fill="#0b0f16"/></svg></span>ATLAS <small>FINANCE</small></div><div class="meta"><span class="status-dot"></span>THIRD-PARTY DATA &nbsp; / &nbsp; INDIA EQUITIES</div></div>',unsafe_allow_html=True)
-pages=["Home","Stock Intelligence","Portfolio Review","Services","About"]
-navcols=st.columns([1.0,1.35,1.45,1.0,0.9])
+pages=["Home","Stock Intelligence","Fundamental Intelligence","Portfolio Review","Services","About"]
+navcols=st.columns([0.9,1.25,1.75,1.25,0.9,0.9])
 for col,p in zip(navcols,pages):
     with col:
         if st.button(p,key="nav_"+p,use_container_width=True,type="primary" if st.session_state.atlas_page==p else "secondary"):
@@ -519,6 +524,100 @@ elif page=="Stock Intelligence":
                 """)
         except (MarketDataError, ValueError, KeyError) as exc:
             st.error(f"Could not produce stock research for {selected}: {exc}")
+    else:
+        st.info("No reconciled instruments are available in the current universe snapshot.")
+
+elif page=="Fundamental Intelligence":
+    hero("FUNDAMENTAL INTELLIGENCE / FINANCIAL STATEMENTS","Understand the business. <em>Interrogate the numbers.</em>","Review reported financial statements and calculate growth, profitability, leverage and cash-flow quality metrics. Missing statement line items are left unavailable—not estimated.")
+    st.caption("Source: Yahoo Finance third-party statement data. These are not verified exchange filings, audited statements or a licensed financial-data feed. Confirm material figures against company filings.")
+    stock_options={}
+    try:
+        snapshot=load_universe_snapshot()
+        eligible=pricing_universe(snapshot)
+        stock_options={str(row.symbol):str(row.symbol)+".NS" for row in eligible.itertuples(index=False)}
+        st.caption(f"Universe: reconciled NIFTY 500 snapshot dated {snapshot.manifest['snapshot_date']} ({snapshot.freshness}).")
+    except (FileNotFoundError,ValueError,KeyError,OSError):
+        stock_options={symbol:ticker for symbol,ticker in NIFTY50}
+        st.warning("No verified NIFTY 500 snapshot is deployed. Company selection is restricted to the NIFTY 50 fallback.")
+    if stock_options:
+        c1,c2=st.columns([2,1])
+        with c1:
+            selected=st.selectbox("Select company",options=sorted(stock_options),key="atlas_fundamental_symbol")
+        with c2:
+            frequency_label=st.selectbox("Reporting frequency",["Annual","Quarterly"],key="atlas_fundamental_frequency")
+        frequency="annual" if frequency_label=="Annual" else "quarterly"
+        if st.button("Load financial statements",type="primary",key="atlas_load_fundamentals"):
+            fetch_fundamental_statements.clear()
+        try:
+            with st.spinner(f"Retrieving {frequency} statements for {selected}…"):
+                statements=fetch_fundamental_statements(stock_options[selected],frequency)
+                metrics_frame=calculate_fundamental_metrics(statements)
+            latest=metrics_frame.iloc[-1]
+            previous=metrics_frame.iloc[-2] if len(metrics_frame)>1 else pd.Series(dtype=float)
+            def display_metric(value,suffix="",decimals=1):
+                return f"{value:,.{decimals}f}{suffix}" if pd.notna(value) and np.isfinite(value) else "Unavailable"
+            st.subheader(f"{selected} · {frequency_label} financial profile")
+            st.caption(f"Provider: {statements.provider} · Latest reporting period: {metrics_frame.index[-1].date()} · Retrieved: {statements.retrieved_at} · Status: {statements.data_status}")
+            cards=[
+                ("REVENUE",latest["revenue"],"₹ / provider reporting units"),
+                ("REVENUE GROWTH",latest["revenue_growth_pct"],"% period-on-period"),
+                ("EBITDA MARGIN",latest["ebitda_margin_pct"],"% of revenue"),
+                ("NET PROFIT MARGIN",latest["net_margin_pct"],"% of revenue"),
+                ("ROE",latest["roe_pct"],"% period-end equity"),
+                ("DEBT / EQUITY",latest["debt_to_equity"],"x"),
+                ("OPERATING CASH FLOW",latest["operating_cashflow"],"₹ / provider reporting units"),
+                ("FREE CASH FLOW",latest["free_cashflow"],"₹ / provider reporting units"),
+            ]
+            for row_start in range(0,len(cards),4):
+                cols=st.columns(4)
+                for col,(label,value,unit) in zip(cols,cards[row_start:row_start+4]):
+                    with col:
+                        metric(label,display_metric(value,"%" if label in {"REVENUE GROWTH","EBITDA MARGIN","NET PROFIT MARGIN","ROE"} else "",2 if label=="DEBT / EQUITY" else 1),unit)
+            st.subheader("Financial performance")
+            chart_fields=[
+                ("revenue","Revenue"),("ebitda","EBITDA"),("net_income","Net income"),
+                ("operating_cashflow","Operating cash flow"),("free_cashflow","Free cash flow")
+            ]
+            chart_choice=st.selectbox("Financial metric",options=[x[1] for x in chart_fields],key="atlas_fundamental_chart")
+            field=dict((label,key) for key,label in chart_fields)[chart_choice]
+            chart=metrics_frame[[field]].dropna().reset_index()
+            if not chart.empty:
+                fig=px.bar(chart,x="period_end",y=field,title=chart_choice)
+                fig.update_layout(template="plotly_dark",paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",height=330)
+                st.plotly_chart(fig,use_container_width=True)
+            else:
+                st.info(f"{chart_choice} is not reported in the available statement data.")
+            st.subheader("Calculated ratios and growth")
+            ratio_fields=[
+                "revenue_growth_pct","net_income_growth_pct","eps_growth_pct",
+                "gross_margin_pct","ebitda_margin_pct","net_margin_pct",
+                "debt_to_equity","cash_conversion","fcf_to_net_income",
+                "roa_pct","roe_pct","interest_coverage"
+            ]
+            st.dataframe(
+                metrics_frame[ratio_fields].T.rename(columns={period:period.strftime("%Y-%m-%d") for period in metrics_frame.index}).style.format("{:,.2f}",na_rep="Unavailable"),
+                use_container_width=True
+            )
+            with st.expander("Reported statement line items"):
+                tabs=st.tabs(["Income statement","Balance sheet","Cash flow"])
+                for tab,frame in zip(tabs,[statements.income,statements.balance,statements.cashflow]):
+                    with tab:
+                        if frame.empty:
+                            st.info("Statement not returned by provider.")
+                        else:
+                            st.dataframe(frame.T.sort_index(ascending=False),use_container_width=True)
+            with st.expander("Definitions and limitations"):
+                st.markdown("""
+                - Growth compares adjacent returned periods; annual and quarterly growth are not interchangeable. Quarterly growth here is sequential, not year-on-year.
+                - Margins use reported revenue. EBITDA is shown only when reported, or when operating income and depreciation/amortisation are both available.
+                - Debt/equity uses reported total debt and period-end equity. ROE and ROA use period-end balances, not average balances.
+                - Free cash flow uses the reported value when available; otherwise operating cash flow less absolute capital expenditure.
+                - Cash conversion is operating cash flow / net income. Negative or zero denominators are not presented as meaningful ratios.
+                - Bank and financial-company ratios require sector-specific interpretation. Generic industrial-company leverage and cash-flow metrics can be misleading for banks, insurers and NBFCs.
+                - No P/E, P/B or EV/EBITDA is displayed until the share-count, price timestamp, enterprise-value bridge and EPS basis can be matched reliably.
+                """)
+        except (FundamentalsError,ValueError,KeyError,TypeError) as exc:
+            st.error(f"Fundamental data unavailable for {selected}: {exc}")
     else:
         st.info("No reconciled instruments are available in the current universe snapshot.")
 
