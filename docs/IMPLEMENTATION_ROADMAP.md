@@ -332,7 +332,14 @@ Implemented in the existing Streamlit Portfolio Review workspace:
 - Validation findings and source filing links are recorded in `docs/FUNDAMENTAL_SCREENER_VALIDATION.md`.
 - This is a methodology cross-check, not a numerical parity test against captured Yahoo Finance payloads. Full NIFTY 500 and provider parity remain unvalidated.
 
-**Still open:** sector-aware metric applicability in the UI and engine, statement-scope/unit contracts, Yahoo-versus-filing numerical parity, valuation filters, liquidity/volume-quality checks, earnings/event scanners, saved scans and reproducibility against historical data snapshots.
+**Sector-aware screening increment delivered**
+- Added explicit classification for non-financial operating companies, banks, NBFCs, insurers, other financial institutions and unclassified issuers using available sector/industry metadata.
+- Generic EBITDA margin, debt/equity and positive-FCF filters are restricted to non-financial operating companies; they are not applied to banks/NBFCs/insurers/other financial institutions.
+- Financial companies retain limited revenue/top-line growth, net-profit growth and ROE filters. Unclassified companies receive only conservative growth filters until metadata is available.
+- Streamlit now allows business-group selection and displays sector, industry, screening group and applicable filters with each result.
+- Added regression tests for classification, metadata gaps and filter applicability.
+
+**Still open:** sector-specific bank/NBFC/insurance ratios (NIM, asset quality, capital adequacy, solvency, combined ratio, etc.), statement-scope/unit contracts, corporate-action comparability, Yahoo-versus-filing numerical parity, valuation filters, liquidity/volume-quality checks, earnings/event scanners, saved scans and reproducibility against historical data snapshots.
 
 **Scope**
 - Fundamental filters.
