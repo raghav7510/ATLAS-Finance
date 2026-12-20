@@ -51,6 +51,7 @@ hr{border-color:#263650}
 .tag{display:inline-block;border:1px solid #34486b;border-radius:20px;padding:5px 9px;color:#b0c0df;font:9px 'DM Mono';margin:3px 5px 3px 0}
 .floating-pulse{position:fixed;right:22px;bottom:22px;z-index:9999;background:rgba(13,25,42,.96);border:1px solid #526b9b;box-shadow:0 14px 45px #0008;border-radius:13px;padding:12px 15px;min-width:245px;backdrop-filter:blur(16px)}.floating-pulse .fp-head{font:9px 'DM Mono';letter-spacing:.13em;color:#a7baff;margin-bottom:9px}.floating-pulse .fp-row{display:flex;justify-content:space-between;gap:18px;padding:5px 0;border-top:1px solid #263650;font:10px 'DM Mono';color:#dce5f7}.floating-pulse .fp-up{color:#40d6ad}.floating-pulse .fp-down{color:#ff7888}.floating-pulse .fp-foot{font:8px 'DM Mono';color:#8292ad;margin-top:7px}
 </style>
+<link rel="stylesheet" href="app/static/atlas.css">
 """,unsafe_allow_html=True)
 
 def money(v):
