@@ -249,3 +249,55 @@ html{scroll-behavior:smooth;scroll-snap-type:y proximity;scroll-padding-top:88px
  .terminal-price{font-size:29px}
  .terminal-chart-wrap{height:82px}
 }
+
+/* Compact continuous market tape inspired by the supplied reference */
+.floating-terminal{display:none!important}
+.atlas-market-tape{
+  position:fixed!important;
+  top:0!important;left:0!important;right:0!important;
+  z-index:100000!important;
+  height:42px;
+  overflow:hidden;
+  display:flex;
+  align-items:center;
+  background:rgba(7,12,21,.985);
+  border-bottom:1px solid #263247;
+  box-shadow:0 5px 20px rgba(0,0,0,.28);
+  backdrop-filter:blur(16px)
+}
+.market-tape-track{display:flex;width:max-content;min-width:max-content;animation:atlas-tape-scroll 72s linear infinite;will-change:transform}
+.market-tape-group{display:flex;align-items:center;flex:0 0 auto}
+.market-tape-item{
+  height:42px;
+  min-width:max-content;
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  padding:0 19px;
+  border-right:1px solid #1d293a;
+  color:#9eabc0;
+  font:11px 'DM Mono',monospace;
+  white-space:nowrap
+}
+.market-tape-item b{color:#e6ebf5;font-size:10px;letter-spacing:.035em;font-weight:700}
+.market-tape-item strong{color:#aeb9cb;font-size:10px;font-weight:500}
+.market-tape-item em{font-style:normal;font-size:10px;font-weight:700}
+.market-tape-item .positive{color:#37c99b}
+.market-tape-item .negative{color:#ee7581}
+.atlas-market-tape:hover .market-tape-track{animation-play-state:paused}
+@keyframes atlas-tape-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+/* Offset the app header and content beneath the persistent market strip */
+.stApp>header{top:42px!important}
+[data-testid="stAppViewContainer"]{padding-top:42px!important}
+.block-container{padding-top:22px!important}
+@media(max-width:760px){
+ .atlas-market-tape,.market-tape-item{height:38px}
+ .market-tape-item{padding:0 13px;gap:8px}
+ .stApp>header{top:38px!important}
+ [data-testid="stAppViewContainer"]{padding-top:38px!important}
+ .block-container{padding-top:18px!important}
+}
+@media(prefers-reduced-motion:reduce){
+ .market-tape-track{animation:none!important}
+ .atlas-market-tape{overflow-x:auto}
+}
