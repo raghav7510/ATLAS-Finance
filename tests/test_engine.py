@@ -48,6 +48,27 @@ def test_missing_price_history_does_not_fabricate_full_portfolio_pnl():
     assert np.isnan(result["return_pct"])
 
 
+
+def test_portfolio_returns_exclude_stale_filled_observations():
+    holdings = pd.DataFrame(
+        [["INFY", 1, 100.0], ["TCS", 1, 100.0]],
+        columns=["symbol", "quantity", "avg_cost"],
+    )
+    prices = pd.DataFrame([
+        ["2026-01-01", "INFY", 100.0],
+        ["2026-01-01", "TCS", 100.0],
+        ["2026-01-02", "TCS", 110.0],
+        ["2026-01-03", "INFY", 110.0],
+        ["2026-01-04", "INFY", 121.0],
+        ["2026-01-04", "TCS", 121.0],
+    ], columns=["date", "symbol", "close"])
+    result = portfolio_metrics(holdings, prices)
+    # Only 04 Jan has a same-date observed return for both securities.
+    assert len(result["equity_curve"]) == 1
+    assert result["equity_curve"]["value"].iloc[0] == pytest.approx(121.0)
+
+
+
 def test_risk_metrics_use_matched_market_value_and_expose_coverage():
     holdings = pd.DataFrame([["INFY", 10, 100.0], ["UNKNOWN", 10, 100.0]], columns=["symbol", "quantity", "avg_cost"])
     result = risk_metrics(holdings, make_demo_prices())
