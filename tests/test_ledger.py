@@ -93,3 +93,13 @@ def test_xirr_rejects_flows_without_both_signs():
     })
     with pytest.raises(LedgerError, match="at least one investment outflow"):
         xirr(flows, 0, "2026-01-01")
+
+
+
+def test_xirr_accepts_timezone_aware_valuation_dates():
+    flows = pd.DataFrame({
+        "date": pd.to_datetime(["2025-01-01"], utc=True),
+        "investor_flow": [-1000.0],
+    })
+    result = xirr(flows, 1100, pd.Timestamp("2026-01-01", tz="Asia/Kolkata"))
+    assert result == pytest.approx(10.0, abs=0.01)
