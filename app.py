@@ -348,6 +348,8 @@ if page=="Home":
                     change=f'{row["Change"]:+,.2f} · {row["Change %"]:+.2f}%' if pd.notna(row["Change"]) else "Change unavailable"
                     metric(label,val,change)
         st.caption("Indicative third-party quotes. Availability and delays vary; these are not exchange-authorised real-time prices.")
+        universe_status=str(quotes["Universe"].iloc[0]) if "Universe" in quotes.columns and not quotes.empty else "Universe status unavailable"
+        universe_name="NIFTY 500" if universe_status.startswith("NIFTY 500") else "NIFTY 50"
         usable=quotes[~quotes["Instrument"].isin(["NIFTY 50","BANK NIFTY","SENSEX"])].copy()
         usable["Status"]=np.where(usable.Price.notna(),"Quote available","Unavailable")
         usable=usable.sort_values("Change %",ascending=False,na_position="last")
