@@ -339,7 +339,15 @@ Implemented in the existing Streamlit Portfolio Review workspace:
 - Streamlit now allows business-group selection and displays sector, industry, screening group and applicable filters with each result.
 - Added regression tests for classification, metadata gaps and filter applicability.
 
-**Still open:** sector-specific bank/NBFC/insurance ratios (NIM, asset quality, capital adequacy, solvency, combined ratio, etc.), statement-scope/unit contracts, corporate-action comparability, Yahoo-versus-filing numerical parity, valuation filters, liquidity/volume-quality checks, earnings/event scanners, saved scans and reproducibility against historical data snapshots.
+**Bank and lending-NBFC screening increment delivered**
+- Added a separate sector calculation engine for NIM, ROA, ROE, GNPA, NNPA, provision coverage and reported capital adequacy; NBFCs additionally support period credit cost.
+- Ratios use supplied average balances. Quarterly credit cost is not annualised. Missing or non-positive denominators remain unavailable.
+- Added a Streamlit CSV workflow and downloadable input template. Every row requires a source reference, statement scope, currency, unit scale, reporting frequency and period end. Mixed scopes, currencies, scales or frequencies within one issuer are rejected.
+- Bank and NBFC filters operate on the latest supplied period per symbol. Generic industrial filters remain excluded for financial institutions.
+- Added unit tests for formulas, missing data, invalid values, provenance, multi-company periods and filter behaviour.
+- This is filing-referenced manual input, not automated regulatory-data ingestion or independent verification of transcription. See `docs/BANK_NBFC_SCREENING.md`.
+
+**Still open:** automated and source-verified bank/NBFC data ingestion, insurer-specific solvency/combined-ratio analysis, statement-scope/unit contracts for the generic Yahoo feed, corporate-action comparability, Yahoo-versus-filing numerical parity, valuation filters, liquidity/volume-quality checks, earnings/event scanners, saved scans and reproducibility against historical data snapshots.
 
 **Scope**
 - Fundamental filters.
