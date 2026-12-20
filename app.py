@@ -12,6 +12,7 @@ from atlas.market_analytics import market_breadth, sector_performance
 from atlas.technical import calculate_indicators
 from atlas.fundamentals import FundamentalsError, YahooFundamentalsProvider, calculate_fundamental_metrics
 from atlas.fundamental_scanner import run_fundamental_scan, filter_fundamental_results, MAX_COMPANIES_PER_RUN
+from atlas.sector_screening import applicable_metrics
 from atlas.ledger import LedgerError, portfolio_valuation, process_ledger, xirr
 from atlas.scanner import scan_technical_universe
 
@@ -771,8 +772,8 @@ elif page=="Fundamental Screener":
         stock_options={str(row.symbol):str(row.symbol)+".NS" for row in eligible.itertuples(index=False)}
         stock_metadata={
             str(row.symbol): (
-                str(getattr(row,"sector","") or ""),
-                str(getattr(row,"industry","") or ""),
+                str(next((v for k,v in row._asdict().items() if k.lower()=="sector"), "") or ""),
+                str(next((v for k,v in row._asdict().items() if k.lower()=="industry"), "") or ""),
             )
             for row in eligible.itertuples(index=False)
         }
@@ -883,7 +884,7 @@ elif page=="Fundamental Screener":
                         - {
                             group for group in set(group_results["Screening group"])
                             if (
-                                (not use_ebitda or "EBITDA margin %" in __import__("atlas.sector_screening",fromlist=["applicable_metrics"]).applicable_metrics(group))
+                                (not use_ebitda or "EBITDA margin %" in applicable_metrics(group))
                                 and (not use_debt or "Debt / equity" in __import__("atlas.sector_screening",fromlist=["applicable_metrics"]).applicable_metrics(group))
                                 and (not positive_fcf or "Positive free cash flow" in __import__("atlas.sector_screening",fromlist=["applicable_metrics"]).applicable_metrics(group))
                             )
