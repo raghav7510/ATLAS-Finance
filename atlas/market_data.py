@@ -66,6 +66,8 @@ def normalise_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
         data[column] = pd.to_numeric(data[column], errors="coerce")
     if data[list(required)].isna().any().any():
         raise MarketDataError("Provider returned missing or non-numeric OHLCV values.")
+    if "adjusted_close" in data.columns:
+        data["adjusted_close"] = pd.to_numeric(data["adjusted_close"], errors="coerce")
     if (data[["open", "high", "low", "close"]] <= 0).any().any():
         raise MarketDataError("OHLC prices must be positive.")
     if (data["volume"] < 0).any():
