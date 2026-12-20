@@ -92,6 +92,7 @@ def build_reconciled_universe(
         "constituent_source": {"name": constituent_source_name, "url": constituent_source_url},
         "security_master_source": {"name": master_source_name, "url": master_source_url},
         "constituent_count": int(len(members)),
+        "constituent_snapshot_id": str(members["snapshot_id"].iloc[0]),
         "security_master_count": int(len(master)),
         "matched_count": int(combined["match_status"].eq("matched").sum()),
         "unresolved_count": int(combined["match_status"].eq("unresolved").sum()),
