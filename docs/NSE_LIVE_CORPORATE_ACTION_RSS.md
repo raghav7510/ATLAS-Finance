@@ -1,15 +1,28 @@
-# Live NSE Corporate Actions RSS ingestion
+# NSE Corporate Actions RSS: source and legacy raw-fetch utility
 
 ## Official source
 
-NSE lists a dedicated **Corporate Actions** RSS feed on its official RSS page:
+NSE lists a dedicated Corporate Actions RSS feed on its official RSS page:
 
 - Feed URL: https://nsearchives.nseindia.com/content/RSS/Corporate_action.xml
 - NSE RSS directory: https://www.nseindia.in/static/rss-feed
 
-NSE describes RSS as a way to receive fresh corporate information without repeatedly visiting the website. NSE also cautions that delivery may be delayed by online service providers. The feed is therefore a live monitoring/discovery input, not a guaranteed tick-by-tick feed or a certified complete historical master.
+NSE describes RSS as a way to receive fresh corporate information without repeatedly visiting the website. NSE also cautions that delivery may be delayed by online service providers. The feed is therefore a discovery input, not a guaranteed tick-by-tick feed or a certified complete historical master.
 
-## Run locally
+## Current automated pipeline
+
+The production-oriented implementation is documented in [Automated NSE Corporate Actions pipeline](AUTOMATED_NSE_CORPORATE_ACTIONS.md).
+
+- `.github/workflows/automated-nse-corporate-actions.yml` schedules RSS + official security-master retrieval, validation, identity resolution, normalization, PostgreSQL persistence and health checks.
+- `.github/workflows/corporate-action-reconciliation.yml` schedules the daily Yahoo Finance cross-check and durable reconciliation report.
+- The current schema is versioned under `migrations/`; all five migrations must be applied before ingestion and reconciliation are enabled.
+- The workflow requires the repository Actions secret `DATABASE_URL`. It fails closed when the database or schema is unavailable.
+
+The daily Yahoo cross-check is a third-party validation signal, not an exchange-authorized source. The RSS feed remains a rolling discovery feed, not a complete historical corporate-action master.
+
+## Legacy local raw-fetch utility
+
+The following command is retained for manual source inspection and evidence capture:
 
 ```bash
 python -m scripts.poll_nse_corporate_action_rss \
@@ -21,18 +34,17 @@ Each run stores:
 - `observations.json`: parsed channel and item fields, preserving title, description, link, GUID and publication date text.
 - `manifest.json`: retrieval time, payload checksum, HTTP metadata and item count.
 
+The legacy utility does not resolve identities, normalize events, persist to PostgreSQL or deduplicate across runs. The old `.github/workflows/nse-corporate-action-rss.yml` is a manually triggered artifact-only workflow; it is not the automated durable pipeline.
+
 ## Identity and normalization policy
 
-This first live-ingestion stage deliberately stores raw observations only.
-
 - Do not map a company name to a security using fuzzy matching.
-- Do not infer an ISIN, symbol, event type, dividend amount, split ratio or completeness from the RSS headline.
+- Use exact normalized company name + series where the RSS supplies series.
+- If series is absent, resolve by exact issuer name only when it maps to exactly one valid instrument in the dated security-master snapshot.
+- Ambiguous and unmatched identities remain quarantined.
+- Normalize dividend and share-capital terms only when the source wording is explicit; retain the original purpose text and normalization rule.
 - Do not treat a missing RSS item as evidence that no event exists.
-- Resolve a security only when a source detail provides an exact symbol/series or an independently verified identifier against a dated instrument snapshot.
-- Normalize event economics only after the underlying official record supports them.
-
-The NSE Corporate Actions page also exposes a downloadable CSV, and NSE documentation describes a structured symbol-wise/series-wise corporate-action report. Those are useful for structured reconciliation, but the RSS feed is the automated live discovery source for this milestone.
 
 ## Operational boundary
 
-This module is a fetcher and parser, not yet a scheduled production ingestion service. It does not write to a durable database, deduplicate across polling runs, backfill missed items, or certify feed completeness. Add scheduling only after a successful live smoke test and an explicit retention/storage decision. Streamlit Community Cloud's local filesystem must not be treated as durable storage.
+The automated code and CI are implemented, but a passing CI run does not prove production operation. The current Neon development branch still requires migrations 004–005 and a fresh ingestion/reconciliation run; the default production branch has no Atlas application tables. Production scheduling must remain blocked until the intended database, schema and `DATABASE_URL` secret are verified.
