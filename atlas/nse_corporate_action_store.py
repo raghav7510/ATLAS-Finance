@@ -10,101 +10,7 @@ from atlas.nse_corporate_action_normalizer import normalise_nse_rss_event
 from atlas.nse_security_identity import resolve_nse_rss_identity
 
 
-SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS nse_corporate_action_ingestion_runs (
-    run_id TEXT PRIMARY KEY,
-    source_url TEXT NOT NULL,
-    retrieved_at TIMESTAMPTZ NOT NULL,
-    http_status INTEGER NOT NULL,
-    payload_sha256 TEXT NOT NULL,
-    payload_bytes BIGINT NOT NULL,
-    item_count INTEGER NOT NULL,
-    http_metadata JSONB NOT NULL,
-    channel_metadata JSONB NOT NULL,
-    raw_payload BYTEA NOT NULL
-);
-CREATE TABLE IF NOT EXISTS nse_security_master_snapshots (
-    payload_sha256 TEXT PRIMARY KEY,
-    source_url TEXT NOT NULL,
-    retrieved_at TIMESTAMPTZ NOT NULL,
-    payload_bytes BIGINT NOT NULL,
-    row_count INTEGER NOT NULL,
-    metadata JSONB NOT NULL
-);
-CREATE TABLE IF NOT EXISTS nse_security_master_instruments (
-    payload_sha256 TEXT NOT NULL REFERENCES nse_security_master_snapshots(payload_sha256) ON DELETE CASCADE,
-    symbol TEXT NOT NULL,
-    series TEXT NOT NULL,
-    company_name TEXT NOT NULL,
-    isin TEXT NOT NULL,
-    PRIMARY KEY (payload_sha256, symbol, series)
-);
-CREATE INDEX IF NOT EXISTS idx_nse_security_master_isin
-    ON nse_security_master_instruments (isin);
-CREATE TABLE IF NOT EXISTS nse_corporate_action_observations (
-    observation_id TEXT PRIMARY KEY,
-    source_guid TEXT,
-    source_url TEXT NOT NULL,
-    title TEXT NOT NULL,
-    description TEXT NOT NULL,
-    item_link TEXT NOT NULL,
-    pub_date_raw TEXT NOT NULL,
-    published_at_utc TIMESTAMPTZ,
-    published_at_local_unqualified TIMESTAMP,
-    published_at_parse_status TEXT NOT NULL,
-    company_name TEXT,
-    ex_date DATE,
-    title_parse_status TEXT NOT NULL,
-    source_fields JSONB NOT NULL,
-    first_seen_at TIMESTAMPTZ NOT NULL,
-    last_seen_at TIMESTAMPTZ NOT NULL,
-    seen_count BIGINT NOT NULL DEFAULT 1,
-    latest_payload_sha256 TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_nse_ca_observations_ex_date
-    ON nse_corporate_action_observations (ex_date);
-CREATE INDEX IF NOT EXISTS idx_nse_ca_observations_company
-    ON nse_corporate_action_observations (company_name);
-CREATE INDEX IF NOT EXISTS idx_nse_ca_runs_retrieved_at
-    ON nse_corporate_action_ingestion_runs (retrieved_at DESC);
-CREATE TABLE IF NOT EXISTS nse_corporate_action_event_candidates (
-    observation_id TEXT PRIMARY KEY REFERENCES nse_corporate_action_observations(observation_id) ON DELETE CASCADE,
-    company_name TEXT,
-    ex_date DATE,
-    series TEXT,
-    event_type TEXT NOT NULL,
-    normalization_status TEXT NOT NULL,
-    value NUMERIC,
-    value_unit TEXT,
-    ratio_numerator NUMERIC,
-    ratio_denominator NUMERIC,
-    raw_purpose TEXT NOT NULL,
-    normalization_rule TEXT,
-    identity_status TEXT NOT NULL,
-    symbol TEXT,
-    isin TEXT,
-    identity_match_method TEXT,
-    identity_candidate_count INTEGER NOT NULL DEFAULT 0,
-    security_master_sha256 TEXT REFERENCES nse_security_master_snapshots(payload_sha256),
-    normalized_at TIMESTAMPTZ NOT NULL
-);
-ALTER TABLE nse_corporate_action_event_candidates
-    ADD COLUMN IF NOT EXISTS symbol TEXT;
-ALTER TABLE nse_corporate_action_event_candidates
-    ADD COLUMN IF NOT EXISTS isin TEXT;
-ALTER TABLE nse_corporate_action_event_candidates
-    ADD COLUMN IF NOT EXISTS identity_match_method TEXT;
-ALTER TABLE nse_corporate_action_event_candidates
-    ADD COLUMN IF NOT EXISTS identity_candidate_count INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE nse_corporate_action_event_candidates
-    ADD COLUMN IF NOT EXISTS security_master_sha256 TEXT;
-CREATE INDEX IF NOT EXISTS idx_nse_ca_candidates_ex_date
-    ON nse_corporate_action_event_candidates (ex_date);
-CREATE INDEX IF NOT EXISTS idx_nse_ca_candidates_status
-    ON nse_corporate_action_event_candidates (normalization_status, identity_status);
-CREATE INDEX IF NOT EXISTS idx_nse_ca_candidates_isin_ex_date
-    ON nse_corporate_action_event_candidates (isin, ex_date);
-"""
+
 
 
 def _aware_datetime(value: str) -> datetime:
@@ -158,7 +64,37 @@ def persist_nse_rss_observations(
     ambiguous_count = 0
     with psycopg.connect(dsn, connect_timeout=15) as connection:
         with connection.cursor() as cursor:
-            cursor.execute(SCHEMA_SQL)
+            cursor.execute(
+                """
+                SELECT
+                    to_regclass('public.nse_corporate_action_ingestion_runs') IS NOT NULL,
+                    to_regclass('public.nse_corporate_action_observations') IS NOT NULL,
+                    to_regclass('public.nse_corporate_action_event_candidates') IS NOT NULL,
+                    to_regclass('public.nse_security_master_snapshots') IS NOT NULL,
+                    to_regclass('public.nse_security_master_instruments') IS NOT NULL,
+                    to_regclass('public.atlas_schema_migrations') IS NOT NULL
+                """
+            )
+            schema_state = cursor.fetchone()
+            if not all(schema_state):
+                raise RuntimeError(
+                    "NSE corporate-actions schema is not installed. "
+                    "Run python -m scripts.migrate_nse_corporate_actions first."
+                )
+            cursor.execute(
+                """
+                SELECT COUNT(*) FROM atlas_schema_migrations
+                WHERE migration_name IN (
+                    '001_nse_corporate_actions.sql',
+                    '002_nse_security_master_identity.sql'
+                )
+                """
+            )
+            if cursor.fetchone()[0] != 2:
+                raise RuntimeError(
+                    "NSE corporate-actions migrations are incomplete. "
+                    "Run python -m scripts.migrate_nse_corporate_actions first."
+                )
             cursor.execute(
                 """
                 INSERT INTO nse_security_master_snapshots (
