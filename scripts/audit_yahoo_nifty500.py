@@ -112,6 +112,7 @@ def main():
     resolved_counts=Counter(frame["resolved_status"].tolist())
     resolved_available=resolved_counts["available_fresh"]+resolved_counts["available_stale"]
     session_counts=Counter(frame["session_status"].tolist())
+    calendar_status_counts=Counter(frame["calendar_status"].tolist())
     resolved_session_counts=Counter(frame["resolved_session_status"].tolist())
     resolved_session_available=resolved_session_counts["fresh"]+resolved_session_counts["stale"]
     fallback_attempted=int(frame["direct_fallback_status"].ne("not_run").sum())
@@ -133,6 +134,9 @@ def main():
         "resolved_coverage_pct":round(resolved_available/len(symbols)*100,2) if symbols else 0.0,
         "resolved_freshness_pct":round(resolved_counts["available_fresh"]/len(symbols)*100,2) if symbols else 0.0,
         "session_status_counts":dict(sorted(session_counts.items())),
+        "session_calendar_status_counts":dict(sorted(calendar_status_counts.items())),
+        "session_calendar_year":evaluated.year,
+        "session_calendar_source":"NSE published 2026 equity holiday schedule; regular session close 15:30 IST",
         "resolved_session_status_counts":dict(sorted(resolved_session_counts.items())),
         "resolved_session_available":resolved_session_available,
         "resolved_session_fresh":resolved_session_counts["fresh"],
