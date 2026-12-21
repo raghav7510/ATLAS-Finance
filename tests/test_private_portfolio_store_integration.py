@@ -139,9 +139,9 @@ def test_holdings_snapshots_are_tenant_scoped_and_idempotent():
 )
 def test_user_workspace_deletion_removes_only_the_authenticated_tenant():
     from atlas.portfolio_store import (
-        delete_user_workspace, list_alerts, list_portfolio_accounts,
+        delete_user_workspace, list_alerts, list_holdings_snapshots, list_portfolio_accounts,
         list_research_notes, list_saved_scans, list_watchlists,
-        save_alert, save_research_note, save_scan, save_watchlist,
+        persist_holdings_snapshot, save_alert, save_research_note, save_scan, save_watchlist,
     )
 
     dsn = os.environ["ATLAS_TEST_DATABASE_URL"]
@@ -153,10 +153,18 @@ def test_user_workspace_deletion_removes_only_the_authenticated_tenant():
                configuration={"symbol": "INFY", "threshold": 2000}, database_url=dsn)
     save_research_note(user_id=user_id, symbol="INFY", title="Thesis",
                        note_body="Test note", database_url=dsn)
+    import hashlib
+    import pandas as pd
+    persist_holdings_snapshot(
+        pd.DataFrame([{"Symbol":"INFY","Quantity":2.0,"Average cost":100.0}]),
+        user_id=user_id, account_name="Primary", broker_name="Broker A",
+        file_sha256=hashlib.sha256(b"delete-holdings").hexdigest(), database_url=dsn,
+    )
     assert len(list_watchlists(user_id=user_id, database_url=dsn)) == 1
     assert len(list_saved_scans(user_id=user_id, database_url=dsn)) == 1
     assert len(list_alerts(user_id=user_id, database_url=dsn)) == 1
     assert len(list_research_notes(user_id=user_id, database_url=dsn)) == 1
+    assert len(list_holdings_snapshots(user_id=user_id, database_url=dsn)) == 1
 
     deleted = delete_user_workspace(user_id=user_id, database_url=dsn)
     assert deleted["atlas_saved_watchlists"] == 1
@@ -167,4 +175,5 @@ def test_user_workspace_deletion_removes_only_the_authenticated_tenant():
     assert list_saved_scans(user_id=user_id, database_url=dsn).empty
     assert list_alerts(user_id=user_id, database_url=dsn).empty
     assert list_research_notes(user_id=user_id, database_url=dsn).empty
+    assert list_holdings_snapshots(user_id=user_id, database_url=dsn).empty
     assert list_portfolio_accounts(user_id=user_id, database_url=dsn).empty
