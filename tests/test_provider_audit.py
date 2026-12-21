@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 import pandas as pd
-from atlas.provider_audit import classify_observation, extract_symbol_frame
+from atlas.provider_audit import classify_observation, extract_symbol_frame, alternate_yahoo_tickers
 
 def test_fresh_and_stale_observations():
     now=datetime(2026,12,21,12,tzinfo=timezone.utc)
@@ -26,3 +26,9 @@ def test_extracts_both_yfinance_multiindex_orientations():
     second=pd.DataFrame([[100.]],index=dates,columns=pd.MultiIndex.from_tuples([("Close","ABC.NS")]))
     assert extract_symbol_frame(first,"ABC.NS",2).iloc[0]["Close"]==100.
     assert extract_symbol_frame(second,"ABC.NS",2).iloc[0]["Close"]==100.
+
+    
+def test_verified_yahoo_alias_is_explicit_and_unknown_symbols_have_none():
+    assert alternate_yahoo_tickers("BAGMANE") == ("BAGMANE.BO",)
+    assert alternate_yahoo_tickers("bagmane") == ("BAGMANE.BO",)
+    assert alternate_yahoo_tickers("UNKNOWN") == ()
