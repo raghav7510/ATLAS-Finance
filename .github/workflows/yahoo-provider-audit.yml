@@ -1,6 +1,9 @@
 name: ATLAS Yahoo NIFTY 500 Provider Audit
 
 on:
+  schedule:
+    # Run the full-universe coverage audit after the Indian cash-market session.
+    - cron: "45 12 * * 1-5"
   workflow_dispatch:
     inputs:
       batch_size:
@@ -45,9 +48,9 @@ jobs:
           python -m pip install -r requirements.txt
       - name: Run NIFTY 500 provider audit
         env:
-          BATCH_SIZE: ${{ inputs.batch_size }}
-          PERIOD: ${{ inputs.period }}
-          MAX_AGE_DAYS: ${{ inputs.max_age_days }}
+          BATCH_SIZE: ${{ inputs.batch_size || '25' }}
+          PERIOD: ${{ inputs.period || '5d' }}
+          MAX_AGE_DAYS: ${{ inputs.max_age_days || '5' }}
         run: |
           python scripts/audit_yahoo_nifty500.py --batch-size "$BATCH_SIZE" --period "$PERIOD" --max-age-days "$MAX_AGE_DAYS"
       - name: Upload audit reports
