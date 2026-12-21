@@ -1624,14 +1624,14 @@ elif page=="Research Workspace":
 elif page=="Services":
     hero("WHAT ATLAS OFFERS / RESEARCH SERVICES","A connected research <em>workflow.</em>","ATLAS is designed to help investors and analysts move from market observation to portfolio measurement and structured research. These are the current capabilities and the roadmap—not claims that unfinished tools are already operational.")
     services=[
-    ("01","Market Monitor","Benchmark and constituent quote monitoring for NIFTY 50, Bank Nifty and Sensex, with percentage-change sorting and availability checks.","Available in this build"),
+    ("01","Market Monitor","Benchmark monitoring plus daily quote coverage for the validated NIFTY 500 universe; intraday polling is restricted to a smaller liquid subset.","Available in this build; third-party data"),
     ("02","Portfolio Review","CSV/Excel holdings import, validation, duplicate consolidation, allocation, cost basis and unrealised P&L.","Available in this build"),
     ("03","Portfolio Construction","Concentration diagnostics, top-position exposure, missing cost-basis flags and prioritised review prompts.","Available in this build"),
     ("04","Equity Research","Company fundamentals, financial statements, valuation, peer comparison and earnings-quality analysis.","Planned"),
     ("05","News & Events Intelligence","Company-matched news, corporate announcements, earnings calendar and event-impact research.","Planned"),
     ("06","Quantitative Research","Backtesting, benchmark comparison, walk-forward validation, portfolio optimisation and scenario analysis.","Planned"),
     ("07","Risk Analytics","Volatility, drawdown, VaR, expected shortfall, factor exposure and stress testing.","Planned"),
-    ("08","Research Workspace","Saved screens, watchlists, research notes, reports and persistent user workspaces.","Planned"),
+    ("08","Research Workspace","Tenant-scoped watchlists, saved scan configurations, EOD price alerts and research notes are implemented; OIDC and private database deployment are required to activate persistence.","Implemented; deployment-gated"),
     ("09","Market Scanners","On-demand daily technical screening across the reconciled NIFTY 500 universe, with RSI, trend, MACD, volume filters and coverage diagnostics.","Available in this build")]
     for i in range(0,len(services),2):
         a,b=st.columns(2)
@@ -1672,7 +1672,7 @@ else:
     ("2. Informational purpose","ATLAS provides market information, portfolio calculations and research utilities. Nothing on the platform is investment advice, a recommendation, solicitation, offer, or assurance of returns."),
     ("3. No regulated services","ATLAS does not claim to be registered with SEBI as an investment adviser, research analyst, broker, portfolio manager or exchange. No regulated service is offered through this development build."),
     ("4. Market data","Market quotes may be delayed, incomplete, stale or unavailable. Third-party data providers and exchanges control data availability and licensing. Verify important prices and corporate actions with official sources before acting."),
-    ("5. User data and uploads","You are responsible for ensuring that you have the right to upload any portfolio or financial data. Uploaded files are processed in the application session. Do not upload credentials, passwords, API keys or highly sensitive personal information. This build does not provide a production-grade private financial vault."),
+    ("5. User data and uploads","You are responsible for ensuring that you have the right to upload any portfolio or financial data. In development mode, uploads are processed in the application session. Private persistent storage is available only after OIDC, migration 006, a restricted application database role and deployment secrets have been configured and verified. Do not upload credentials, passwords or API keys."),
     ("6. Accuracy and availability","The application is provided on an as-is and as-available basis. Calculations depend on the accuracy, completeness and format of the supplied data. Software defects, provider outages and data errors may occur."),
     ("7. No execution or custody","ATLAS does not connect to a broker for order placement, hold funds, execute trades or take custody of assets."),
     ("8. Limitation of responsibility","To the extent permitted by applicable law, the project and its contributors disclaim liability for losses arising from reliance on platform outputs, data interruptions, calculation errors or investment decisions."),
