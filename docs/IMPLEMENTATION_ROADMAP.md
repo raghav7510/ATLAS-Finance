@@ -1,6 +1,6 @@
 # ATLAS Finance — Repository Audit & Implementation Roadmap
 
-**Planning baseline:** 20 December 2026  
+**Planning baseline:** 22 December 2026  
 **Repository:** `raghav7510/ATLAS-Finance`  
 **Default branch:** `main`  
 **Deployment target:** Existing Streamlit Community Cloud application  
@@ -509,13 +509,13 @@ Only after these pass should fundamentals, ledger accounting and the full portfo
 - Yahoo Finance remains a third-party delayed/EOD or indicative intraday source. It is not an exchange-authorised live feed, and redistribution/commercial rights for a public multi-user product are not established.
 - The app has a provider-neutral OHLCV contract and quote-coverage diagnostics, but no licensed production market-data adapter.
 - Fundamental statements and ratios are available through a bounded Yahoo Finance workflow; company filing verification, full peer/valuation coverage and cross-sector numerical parity are incomplete.
-- The NSE corporate-actions workflow is a rolling RSS discovery feed, not a complete historical event master. A live development run was verified, but official notice retrieval, independent source reconciliation ingestion, provider-event reconciliation in the pipeline and portfolio price/lot adjustments are not integrated.
-- The deterministic reconciliation engine supports dividends, splits, bonuses and consolidations, but the engine is not yet connected to a durable provider-event feed. Source-only events must remain visible.
+- The NSE corporate-actions workflow is a rolling RSS discovery feed, not a complete historical event master. Development persistence and migrations 001–005 are verified; no live provider-reconciliation run has yet been persisted. Independent BSE-derived spot checks found a Bosch 3:1 bonus issue absent from the NSE RSS candidates, confirming a source-coverage gap. A licensed BSE corporate-data feed or approved provider integration, official notice retrieval and portfolio price/lot adjustments remain outstanding.
+- The deterministic reconciliation engine is connected to a daily Yahoo Finance cross-check workflow and stores provider observations, coverage and results in PostgreSQL. The workflow has not yet completed a live run in the development database. Yahoo is third-party evidence, not exchange certification; source-only, provider-only and critical mismatch statuses must remain visible.
 - Portfolio Review has a CSV transaction-ledger foundation with FIFO lots and XIRR, but no persistent account database, broker reconciliation, true time-weighted return, benchmark attribution, complete tax-lot handling or corporate-action-adjusted accounting.
 - Market scanners are rule-based and on-demand. Full historical reproducibility, walk-forward evaluation, costs/slippage and saved scans are incomplete.
 - Watchlists, saved research, alerts, persistent workspaces and user authentication are not implemented. Session state is not a substitute for durable private user storage.
 - NSE session-calendar coverage is currently bounded by the published calendar snapshot. Unsupported years (including 2027 until a verified calendar is added) must remain explicitly unknown rather than guessed.
-- The corporate-actions Neon development branch is migrated and verified. Production database migration, production secret routing and production workflow activation are separate release operations and have not been performed.
+- The corporate-actions Neon development branch has migrations 001–005 applied and schema-verified. Production database migration, production secret routing and production workflow activation are separate release operations and have not been performed.
 - GitHub Actions verifies regression tests, PostgreSQL integration, compilation and Streamlit startup. Streamlit Community Cloud deployment, browser behaviour and the hosted application still require independent verification.
 - Privacy, retention/deletion, backup/recovery, security, accessibility, licensing and legal reviews remain production gates.
 
