@@ -74,7 +74,7 @@ The runner applies ordered SQL files transactionally and records each completed 
 - GitHub scheduled workflows are best-effort and may be delayed; this is not a guaranteed five-minute SLA.
 - The RSS feed is a rolling discovery feed and is not certified as a complete historical corporate-action master. Missed items cannot be assumed recoverable.
 - Exact name+series matching is conservative but is not a substitute for issuer notices or historical security-master records.
-- The pipeline does not yet certify adjusted-close methodology or provider reconciliation.
+- Provider reconciliation is a third-party cross-check, not official certification. The pipeline does not yet certify adjusted-close methodology or event completeness.
 - The health report includes RSS and security-master age, reconciliation age (36-hour freshness window), identity-resolution coverage and manual-review counts. Ingestion refuses to run unless all five schema migrations are installed.
 - `atlas.corporate_action_pipeline` loads only normalized, identity-resolved events from PostgreSQL, derives an unambiguous symbol-to-ISIN map from the latest validated security-master snapshot, and passes both to the deterministic provider reconciliation engine. Provider observations remain an explicit input; the adapter does not invent provider data.
 - Artifact retention is diagnostic only. PostgreSQL is the durable record.
@@ -83,7 +83,7 @@ The runner applies ordered SQL files transactionally and records each completed 
 ## Next stages
 
 1. Add dated historical security-master snapshots and explicit effective-date rules for historical events.
-2. Retrieve and preserve official exchange/issuer notices or structured corporate-action records.
-3. Reconcile provider observations against official records using ISIN + ex-date + event type.
-4. Validate adjusted-price behaviour and publish coverage/quality metrics.
-5. Add operational alerting for stale feeds, missing secrets, unresolved identities and failed persistence.
+2. Retrieve and preserve official exchange/issuer notices or structured corporate-action records to supplement RSS discovery.
+3. Add dated provider/official-source reconciliation and revision handling, including source-only events and corrected notices.
+4. Connect verified events to portfolio price-history and lot-adjustment logic only after economic-term validation.
+5. Validate adjusted-price behaviour, provider coverage and quality metrics; add operational alerting and confirm data licensing for public deployment.
