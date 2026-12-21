@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from atlas.market_data import MarketDataError, MarketDataProvider, PriceHistory
+from atlas.market_data import MarketDataError, PriceHistory, YahooFinanceProvider
 
 
 # Add aliases only after independently verifying the provider listing and
@@ -58,7 +58,7 @@ def yahoo_instrument_route(value: str) -> YahooInstrumentRoute:
 
 
 def fetch_mapped_batch_history(
-    provider: MarketDataProvider,
+    provider: YahooFinanceProvider,
     instruments: Mapping[str, str],
     *,
     period: str = "5d",
