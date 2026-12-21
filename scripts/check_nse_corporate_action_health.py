@@ -22,7 +22,10 @@ def main() -> int:
         max_master_age_minutes=args.max_master_age_minutes,
     )
     print(json.dumps(report, indent=2, default=str))
-    reconciliation_ok = report["reconciliation_status"] in {"fresh", "never_run"}
+    reconciliation_ok = (
+        report["reconciliation_status"] in {"fresh", "never_run"}
+        and report["reconciliation_quality_status"] in {"clear", "not_run"}
+    )
     return 0 if (
         report["ingestion_status"] == "fresh"
         and report["master_status"] == "fresh"
