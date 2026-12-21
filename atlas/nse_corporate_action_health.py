@@ -2,8 +2,17 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
 import os
 from typing import Any
+
+
+CRITICAL_RECONCILIATION_STATUSES = {
+    "value_mismatch",
+    "ambiguous_exchange",
+    "ambiguous_provider",
+    "unverified_identity",
+}
 
 
 HEALTH_SQL = """
@@ -20,7 +29,7 @@ latest_master AS (
     LIMIT 1
 ),
 latest_reconciliation AS (
-    SELECT completed_at, provider_name, status_counts, provider_event_count, result_count
+    SELECT completed_at, provider_name, status_counts, provider_coverage, provider_event_count, result_count
     FROM nse_corporate_action_reconciliation_runs
     ORDER BY completed_at DESC
     LIMIT 1
@@ -60,6 +69,7 @@ SELECT
     latest_reconciliation.completed_at AS latest_reconciliation_at,
     latest_reconciliation.provider_name AS latest_reconciliation_provider,
     latest_reconciliation.status_counts AS latest_reconciliation_status_counts,
+    latest_reconciliation.provider_coverage AS latest_reconciliation_coverage,
     latest_reconciliation.provider_event_count AS latest_reconciliation_provider_event_count,
     latest_reconciliation.result_count AS latest_reconciliation_result_count,
     candidate_health.candidates,
@@ -164,7 +174,47 @@ def derive_nse_corporate_action_health(
     candidate_count = int(data.get("candidates") or 0)
     resolved_count = int(data.get("resolved") or 0)
     result = dict(data)
+    status_counts = data.get("latest_reconciliation_status_counts") or {}
+    if isinstance(status_counts, str):
+        try:
+            status_counts = json.loads(status_counts)
+        except json.JSONDecodeError:
+            status_counts = {}
+    if not isinstance(status_counts, dict):
+        status_counts = {}
+    critical_counts = {
+        str(status): int(count)
+        for status, count in status_counts.items()
+        if status in CRITICAL_RECONCILIATION_STATUSES and int(count) > 0
+    }
+    coverage = data.get("latest_reconciliation_coverage") or []
+    if isinstance(coverage, str):
+        try:
+            coverage = json.loads(coverage)
+        except json.JSONDecodeError:
+            coverage = []
+    if not isinstance(coverage, list):
+        coverage = []
+    unavailable_coverage = [
+        item for item in coverage
+        if not isinstance(item, dict) or item.get("status") != "available"
+    ]
+    coverage_status = (
+        "not_run" if latest_reconciliation is None
+        else "no_candidates" if not coverage
+        else "review_required" if unavailable_coverage
+        else "complete"
+    )
+    quality_status = (
+        "not_run" if latest_reconciliation is None
+        else "review_required" if critical_counts or coverage_status == "review_required"
+        else "clear"
+    )
     result.update(
+        reconciliation_quality_status=quality_status,
+        reconciliation_coverage_status=coverage_status,
+        reconciliation_critical_status_counts=critical_counts,
+        reconciliation_unavailable_coverage_count=len(unavailable_coverage),
         evaluated_at=now.isoformat(),
         ingestion_age_minutes=round(ingestion_age, 2) if ingestion_age is not None else None,
         master_age_minutes=round(master_age, 2) if master_age is not None else None,
