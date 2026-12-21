@@ -1,5 +1,6 @@
 from __future__ import annotations
 from datetime import datetime, timezone
+from html import escape as html_escape
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -72,14 +73,16 @@ hr{border-color:#263650}
 def money(v):
     return "₹"+format(float(v),",.2f")
 def metric(label,value,sub=""):
-    st.markdown(f'<div class="metric"><div class="label">{label}</div><div class="value">{value}</div><div class="sub">{sub}</div></div>',unsafe_allow_html=True)
+    safe = tuple(html_escape(str(item), quote=True) for item in (label, value, sub))
+    st.markdown(f'<div class="metric"><div class="label">{safe[0]}</div><div class="value">{safe[1]}</div><div class="sub">{safe[2]}</div></div>',unsafe_allow_html=True)
 def hero(k,title,desc):
-    st.markdown(f'<div class="hero"><div class="eyebrow">{k}</div><h1>{title}</h1><p>{desc}</p></div>',unsafe_allow_html=True)
+    safe_title = html_escape(str(title), quote=True).replace("&lt;em&gt;", "<em>").replace("&lt;/em&gt;", "</em>")
+    st.markdown(f'<div class="hero"><div class="eyebrow">{html_escape(str(k), quote=True)}</div><h1>{safe_title}</h1><p>{html_escape(str(desc), quote=True)}</p></div>',unsafe_allow_html=True)
 def heading(title,desc=None):
-    st.markdown(f'<div class="section-title">{title}</div>',unsafe_allow_html=True)
-    if desc: st.markdown(f'<div class="section-copy">{desc}</div>',unsafe_allow_html=True)
+    st.markdown(f'<div class="section-title">{html_escape(str(title), quote=True)}</div>',unsafe_allow_html=True)
+    if desc: st.markdown(f'<div class="section-copy">{html_escape(str(desc), quote=True)}</div>',unsafe_allow_html=True)
 def panel_open(k,t):
-    st.markdown(f'<div class="panel"><div class="eyebrow">{k}</div><h3>{t}</h3>',unsafe_allow_html=True)
+    st.markdown(f'<div class="panel"><div class="eyebrow">{html_escape(str(k), quote=True)}</div><h3>{html_escape(str(t), quote=True)}</h3>',unsafe_allow_html=True)
 def panel_close(): st.markdown('</div>',unsafe_allow_html=True)
 
 # A broad NIFTY 50 coverage universe. Yahoo Finance symbols are used through yfinance.
@@ -1485,7 +1488,7 @@ if "atlas_quotes" in st.session_state and st.session_state.atlas_quotes is not N
         change=float(row["Change %"]) if pd.notna(row["Change %"]) else None
         change_text=f"{change:+.2f}%" if change is not None else "—"
         tone="positive" if change is not None and change>=0 else "negative"
-        entries.append(f'<span class="market-tape-item"><b>{symbol}</b><strong>{value}</strong><em class="{tone}">{change_text}</em></span>')
+        entries.append(f'<span class="market-tape-item"><b>{html_escape(symbol, quote=True)}</b><strong>{html_escape(value, quote=True)}</strong><em class="{tone}">{html_escape(change_text, quote=True)}</em></span>')
     if entries:
         tape_html="".join(entries)
         st.markdown(f'<div class="atlas-market-tape" role="region" aria-label="Indian market ticker"><div class="market-tape-track"><div class="market-tape-group">{tape_html}</div><div class="market-tape-group" aria-hidden="true">{tape_html}</div></div></div>',unsafe_allow_html=True)
