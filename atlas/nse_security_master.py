@@ -8,6 +8,8 @@ from typing import Any
 
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 NSE_EQUITY_MASTER_URL = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
 MAX_MASTER_BYTES = 20 * 1024 * 1024
@@ -102,13 +104,25 @@ def fetch_nse_equity_security_master(
     if not source_url.startswith("https://"):
         raise NSESecurityMasterError("Security-master source must use HTTPS.")
     client = session or requests.Session()
+    retry = Retry(
+        total=3, connect=2, read=2, status=3, backoff_factor=1.0,
+        status_forcelist=(403, 429, 500, 502, 503, 504),
+        allowed_methods=frozenset({"GET"}), respect_retry_after_header=True,
+        raise_on_status=False,
+    )
+    client.mount("https://", HTTPAdapter(max_retries=retry))
     try:
         response = client.get(
             source_url,
             headers={
-                "User-Agent": "ATLAS-Finance/1.0 (security-master validation)",
-                "Accept": "text/csv,application/octet-stream;q=0.9,*/*;q=0.1",
-            },
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept": "application/rss+xml, application/xml, text/xml, text/csv, */*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Referer": "https://www.nseindia.com/",
+            "Origin": "https://www.nseindia.com",
+            "Cache-Control": "no-cache",
+            "Pragma": "no-cache",
+        },
             timeout=timeout,
         )
         response.raise_for_status()
