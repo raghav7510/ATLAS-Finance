@@ -37,7 +37,7 @@ The runner applies ordered SQL files transactionally and records each completed 
 ## Tables
 
 - `nse_corporate_action_ingestion_runs`: one record per unique RSS payload/retrieval and security-master version, including raw XML bytes and HTTP/channel metadata.
-- `nse_security_master_snapshots`: immutable metadata and exact raw CSV bytes for each distinct official master payload, keyed by SHA-256.
+- `nse_security_master_snapshots`: immutable source metadata and exact raw CSV bytes for each distinct official master payload, keyed by SHA-256. `retrieved_at` records the first stored retrieval; `last_seen_at` advances on every successful retrieval of identical bytes and is the operational freshness timestamp.
 - `nse_security_master_instruments`: validated symbol, series, company name and ISIN rows scoped to the exact snapshot hash.
 - `nse_corporate_action_observations`: deduplicated RSS items, raw descriptions, extracted source fields, date parsing status, first/last seen timestamps and repeat count.
 - `nse_corporate_action_event_candidates`: conservative event classification, numeric terms only where explicit, original purpose text, normalization rule, resolved identity fields and the master snapshot hash used.
@@ -65,6 +65,7 @@ The runner applies ordered SQL files transactionally and records each completed 
 
 - Repeated polling of the same RSS GUID updates one observation rather than creating a duplicate event row.
 - Replaying the same feed payload at the same retrieval timestamp and master hash does not increment observation counters a second time.
+- Repeated retrievals of identical security-master bytes update `last_seen_at` without changing the immutable snapshot hash or first-retrieval timestamp.
 - Failed fetches, validation errors, parse errors and database failures fail the workflow.
 - GitHub scheduled workflows are best-effort and may be delayed; this is not a guaranteed five-minute SLA.
 - The RSS feed is a rolling discovery feed and is not certified as a complete historical corporate-action master. Missed items cannot be assumed recoverable.
