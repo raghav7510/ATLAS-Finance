@@ -2,8 +2,8 @@ name: ATLAS NIFTY 500 Membership Refresh
 
 on:
   schedule:
-    # Weekly refresh after the Indian cash-market session.
-    - cron: "30 12 * * 1-5"
+    # Weekly Monday refresh after the Indian cash-market session.
+    - cron: "30 12 * * 1"
   workflow_dispatch:
 
 permissions:
