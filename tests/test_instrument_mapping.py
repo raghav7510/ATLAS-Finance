@@ -7,6 +7,7 @@ from atlas.instrument_mapping import (
     fetch_mapped_batch_history,
     normalise_instrument_key,
     yahoo_instrument_route,
+    yahoo_route_label,
 )
 from atlas.market_data import DataProvenance, MarketDataError, PriceHistory
 
@@ -84,3 +85,9 @@ def test_unknown_symbol_never_gets_guessed_fallback():
 def test_normalisation_rejects_blank_symbol():
     with pytest.raises(ValueError):
         normalise_instrument_key("  ")
+
+
+def test_route_label_identifies_primary_alias_and_unavailable():
+    assert yahoo_route_label("BAGMANE.NS", "BAGMANE.NS") == "Primary"
+    assert yahoo_route_label("BAGMANE.NS", "BAGMANE.BO") == "Verified alias"
+    assert yahoo_route_label("BAGMANE.NS", None) == "Unavailable"

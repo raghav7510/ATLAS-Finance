@@ -121,3 +121,14 @@ def fetch_mapped_history(
     if key not in histories:
         raise MarketDataError(f"No usable Yahoo Finance history was returned for {key}.")
     return histories[key]
+
+
+def yahoo_route_label(primary_ticker: str, actual_ticker: str | None) -> str:
+    """Describe whether a quote used its preferred ticker or a configured alias."""
+    if not actual_ticker:
+        return "Unavailable"
+    return (
+        "Primary"
+        if normalise_instrument_key(primary_ticker) == normalise_instrument_key(actual_ticker)
+        else "Verified alias"
+    )
