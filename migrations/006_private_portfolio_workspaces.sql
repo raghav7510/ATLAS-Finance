@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS atlas_research_notes (
     UNIQUE (user_id, symbol, title)
 );
 
-DO $
+DO $atlas$
 DECLARE
     table_name TEXT;
 BEGIN
@@ -150,4 +150,4 @@ BEGIN
             table_name
         );
     END LOOP;
-END $$;
+END $atlas$;
