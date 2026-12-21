@@ -636,3 +636,31 @@ def list_statement_rows(
             rows = cursor.fetchall()
             names = [column.name for column in cursor.description]
     return pd.DataFrame(rows, columns=names)
+
+def delete_user_workspace(
+    *, user_id: str, database_url: str | None = None,
+) -> dict[str, int]:
+    """Delete the authenticated user's private workspace under tenant RLS."""
+    subject, dsn = _validate_identity(user_id, database_url)
+    try:
+        import psycopg
+    except ImportError as exc:
+        raise PortfolioStoreError("Install psycopg[binary]>=3.2,<4.") from exc
+    deleted: dict[str, int] = {}
+    with psycopg.connect(dsn, connect_timeout=15) as connection:
+        with connection.cursor() as cursor:
+            _set_tenant(cursor, subject)
+            for table in (
+                "atlas_saved_watchlists",
+                "atlas_saved_scans",
+                "atlas_user_alerts",
+                "atlas_research_notes",
+            ):
+                cursor.execute(f"DELETE FROM {table} WHERE user_id=%s", (subject,))
+                deleted[table] = cursor.rowcount
+            cursor.execute(
+                "DELETE FROM atlas_portfolio_accounts WHERE user_id=%s",
+                (subject,),
+            )
+            deleted["atlas_portfolio_accounts"] = cursor.rowcount
+    return deleted
