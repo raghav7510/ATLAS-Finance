@@ -51,8 +51,8 @@ def load_persisted_nse_corporate_action_events(
           AND candidate.isin IS NOT NULL
           AND candidate.ex_date IS NOT NULL
           AND candidate.value IS NOT NULL
-          AND (%s IS NULL OR candidate.ex_date >= %s)
-          AND (%s IS NULL OR candidate.ex_date <= %s)
+          AND (%s::date IS NULL OR candidate.ex_date >= %s::date)
+          AND (%s::date IS NULL OR candidate.ex_date <= %s::date)
         ORDER BY candidate.ex_date, candidate.isin, candidate.event_type
     """
     with psycopg.connect(dsn, connect_timeout=15) as connection:
