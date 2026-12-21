@@ -231,6 +231,15 @@ Provider evaluation:
 
 **Remaining Phase 1 gates:** validate provider quote coverage and data freshness across all 500 instruments, confirm that the source snapshot can be refreshed reproducibly under the deployment's permitted access model, and add historical membership/symbol-change handling. The static membership snapshot is not evidence of 500/500 usable price histories.
 
+**Corporate-actions ingestion vertical slice — 22 December 2026**
+- Added scheduled NSE RSS discovery with bounded HTTP retries, explicit source timestamps, raw payload hashes and fail-closed parsing.
+- Added validated official NSE equity security-master retrieval (2,668 rows in the verified development run) and exact normalized company-name + series identity resolution. Ambiguous/unmatched rows remain quarantined.
+- Added versioned SQL migrations, durable raw RSS/security-master payload retention, immutable security-master snapshot hashes, and idempotent observation/candidate persistence in the Neon development branch.
+- Added post-ingestion health diagnostics for source freshness, security-master age, identity resolution and manual-review counts.
+- Verified live development ingestion: three distinct RSS observations and three normalized candidates, all three identities uniquely resolved; repeated polls did not create duplicate observation/candidate rows.
+- Added CI coverage for the full regression suite, PostgreSQL 16 migration/persistence integration tests, Python compilation and Streamlit startup smoke test.
+- **Release boundary:** the development database is migrated and verified. Production has not been migrated or switched to the production database. The pipeline does not yet reconcile official notices against provider events, adjust portfolio history/lots, or certify corporate-action completeness. RSS remains a rolling discovery feed, not a complete historical event master.
+
 ### Phase 2 — Market data and Home terminal
 
 **Scope**
