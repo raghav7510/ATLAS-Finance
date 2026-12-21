@@ -6,6 +6,9 @@ import pandas as pd
 
 from atlas.instrument_mapping import yahoo_instrument_route
 
+
+EXCHANGE_TIMEZONE = "Asia/Kolkata"
+
 def classify_observation(frame, *, evaluated_at: datetime, max_age_days: int) -> dict:
     if frame is None or frame.empty:
         return {"status":"missing","price":None,"as_of":None,"age_days":None,"rows":0}
@@ -18,14 +21,23 @@ def classify_observation(frame, *, evaluated_at: datetime, max_age_days: int) ->
     price = float(close.iloc[-1])
     if not math.isfinite(price) or price <= 0:
         return {"status":"invalid_price","price":None,"as_of":None,"age_days":None,"rows":len(frame)}
-    stamp = pd.to_datetime(close.index[-1], errors="coerce", utc=True)
+    stamp = pd.to_datetime(close.index[-1], errors="coerce")
     if pd.isna(stamp):
         return {"status":"invalid_timestamp","price":price,"as_of":None,"age_days":None,"rows":len(frame)}
+    stamp = pd.Timestamp(stamp)
+    # Naive Yahoo daily labels are exchange-local. Preserve an explicit IST
+    # timestamp in audit output while calculating elapsed age in UTC.
+    stamp = (
+        stamp.tz_localize(EXCHANGE_TIMEZONE)
+        if stamp.tzinfo is None
+        else stamp.tz_convert(EXCHANGE_TIMEZONE)
+    )
     now = pd.Timestamp(evaluated_at)
     now = now.tz_localize("UTC") if now.tzinfo is None else now.tz_convert("UTC")
-    if stamp > now:
+    stamp_utc = stamp.tz_convert("UTC")
+    if stamp_utc > now:
         return {"status":"invalid_timestamp","price":price,"as_of":stamp.isoformat(),"age_days":None,"rows":len(frame)}
-    age = (now-stamp).total_seconds()/86400
+    age = (now-stamp_utc).total_seconds()/86400
     return {"status":"available_fresh" if age <= max_age_days else "available_stale",
             "price":price,"as_of":stamp.isoformat(),"age_days":round(age,3),"rows":len(frame)}
 
