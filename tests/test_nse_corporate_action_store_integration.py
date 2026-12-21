@@ -6,6 +6,7 @@ import os
 import pandas as pd
 import pytest
 
+from atlas.nse_corporate_action_health import get_nse_corporate_action_health
 from atlas.nse_corporate_action_store import persist_nse_rss_observations
 from scripts.migrate_nse_corporate_actions import apply_migrations
 
@@ -197,3 +198,6 @@ def test_new_poll_updates_existing_observation_without_duplicate_event(database_
             retrieved_at, last_seen_at = cursor.fetchone()
             assert retrieved_at.isoformat() == "2026-12-22T04:30:00+00:00"
             assert last_seen_at.isoformat() == "2026-12-22T04:35:00+00:00"
+    health = get_nse_corporate_action_health(database_url)
+    assert health["latest_master_at"] == last_seen_at
+    assert health["master_age_minutes"] == 0.0
