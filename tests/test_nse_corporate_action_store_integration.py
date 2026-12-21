@@ -103,6 +103,13 @@ def test_persists_exact_identity_and_normalized_event(database_url):
         "exact_normalized_company_name_and_series", 1,
         master_meta["payload_sha256"],
     )
+    with psycopg.connect(database_url) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT raw_payload FROM nse_security_master_snapshots WHERE payload_sha256 = %s",
+                (master_meta["payload_sha256"],),
+            )
+            assert cursor.fetchone()[0] == b"stable-master-snapshot"
 
 
 def test_replay_of_same_run_is_idempotent(database_url):
