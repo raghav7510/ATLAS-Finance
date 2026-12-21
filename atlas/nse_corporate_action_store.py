@@ -98,11 +98,12 @@ def persist_nse_rss_observations(
                 WHERE migration_name IN (
                     '001_nse_corporate_actions.sql',
                     '002_nse_security_master_identity.sql',
-                    '003_nse_security_master_raw_payload.sql'
+                    '003_nse_security_master_raw_payload.sql',
+                    '004_nse_security_master_last_seen.sql'
                 )
                 """
             )
-            if cursor.fetchone()[0] != 3:
+            if cursor.fetchone()[0] != 4:
                 raise RuntimeError(
                     "NSE corporate-actions migrations are incomplete. "
                     "Run python -m scripts.migrate_nse_corporate_actions first."
@@ -110,16 +111,17 @@ def persist_nse_rss_observations(
             cursor.execute(
                 """
                 INSERT INTO nse_security_master_snapshots (
-                    payload_sha256, source_url, retrieved_at, payload_bytes, row_count, metadata, raw_payload
-                ) VALUES (%s,%s,%s,%s,%s,%s,%s)
+                    payload_sha256, source_url, retrieved_at, payload_bytes, row_count, metadata, raw_payload, last_seen_at
+                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (payload_sha256) DO UPDATE SET
-                    raw_payload = COALESCE(nse_security_master_snapshots.raw_payload, EXCLUDED.raw_payload)
+                    raw_payload = COALESCE(nse_security_master_snapshots.raw_payload, EXCLUDED.raw_payload),
+                    last_seen_at = GREATEST(nse_security_master_snapshots.last_seen_at, EXCLUDED.last_seen_at)
                 """,
                 (
                     master_hash, security_master_metadata["source_url"], master_retrieved_at,
                     int(security_master_metadata["payload_bytes"]),
                     int(security_master_metadata["row_count"]), Jsonb(security_master_metadata),
-                    security_master_raw_payload,
+                    security_master_raw_payload, master_retrieved_at,
                 ),
             )
             cursor.executemany(
