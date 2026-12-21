@@ -27,7 +27,7 @@ from atlas.auth import authentication_required, authenticated_subject
 from atlas.portfolio_store import (
     PortfolioStoreError, persist_ledger_import, persist_holdings_snapshot, list_holdings_snapshots, load_verified_nse_corporate_actions, save_watchlist, save_scan,
     save_alert, save_research_note, list_watchlists, list_saved_scans,
-    list_alerts, list_research_notes, record_alert_evaluation,
+    list_alerts, list_research_notes, list_statement_rows, record_alert_evaluation,
 )
 from atlas.alerts import AlertEvaluationError, evaluate_price_alert
 from atlas.corporate_action_accounting import apply_verified_corporate_actions, CorporateActionAccountingError
@@ -1326,6 +1326,12 @@ elif page=="Portfolio Review":
                             f"Ledger {_saved['status']}: {_saved['accepted_count']} accepted, "
                             f"{_saved['review_count']} rows require duplicate review."
                         )
+                        _statement_rows=list_statement_rows(
+                            user_id=AUTHENTICATED_USER_ID,batch_id=_saved["batch_id"]
+                        )
+                        if not _statement_rows.empty:
+                            with st.expander("Broker statement reconciliation details",expanded=_saved["review_count"]>0):
+                                st.dataframe(_statement_rows,use_container_width=True,hide_index=True)
                     except Exception as exc:
                         st.error(f"Private ledger persistence unavailable: {exc}")
             elif AUTH_REQUIRED:
