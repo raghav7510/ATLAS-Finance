@@ -2,8 +2,12 @@ name: Automated NSE Corporate Actions Ingestion
 
 on:
   schedule:
-    # Poll during NSE business hours (09:00–16:00 IST), weekdays.
-    - cron: "*/5 3-10 * * 1-5"
+    # 09:00–09:25 IST (03:30–03:55 UTC), weekdays.
+    - cron: "30,35,40,45,50,55 3 * * 1-5"
+    # 09:30–15:25 IST (04:00–09:55 UTC), weekdays.
+    - cron: "*/5 4-9 * * 1-5"
+    # 15:30–16:00 IST (10:00–10:30 UTC), weekdays.
+    - cron: "0,5,10,15,20,25,30 10 * * 1-5"
   workflow_dispatch:
 
 permissions:
