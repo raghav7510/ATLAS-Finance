@@ -116,7 +116,7 @@ def test_bonus_and_consolidation_ratios_are_reconciled_explicitly():
 
 def test_unknown_event_types_are_not_silently_mapped_to_supported_events():
     exchange = exchange_rows([
-        [ISIN, "2026-06-10", "bonus", 1.0, "url", "1", "Bonus 1:1"],
+        [ISIN, "2026-06-10", "unclassified_event", 1.0, "url", "1", "Unclassified action"],
     ])
     provider = provider_rows([
         ["ALPHA", "2026-06-10", "stock_split", 2.0, "yfinance", "retrieved"],
