@@ -21,7 +21,7 @@ from atlas.fundamental_scanner import run_fundamental_scan, filter_fundamental_r
 from atlas.sector_screening import applicable_metrics
 from atlas.financial_sector import calculate_bank_metrics, calculate_nbfc_metrics, filter_banks, filter_nbfcs, FinancialSectorError
 from atlas.operating_metrics import normalise_operating_metrics, latest_observations, comparable_observations, OperatingMetricError
-from atlas.ledger import LedgerError, portfolio_valuation, process_ledger, xirr
+from atlas.ledger import LedgerError, normalise_ledger, portfolio_valuation, process_ledger, xirr
 from atlas.auth import authentication_required, authenticated_subject, get_setting
 from atlas.portfolio_store import (
     PortfolioStoreError, persist_ledger_import, persist_holdings_snapshot, list_holdings_snapshots, load_verified_nse_corporate_actions, save_watchlist, save_scan,
@@ -1277,10 +1277,8 @@ elif page=="Portfolio Review":
         try:
             ledger_frame=pd.read_csv(ledger_upload)
             _corporate_events=pd.DataFrame()
-            _corporate_symbols=(
-                ledger_frame["symbol"].dropna().astype(str).str.strip().str.upper().unique().tolist()
-                if "symbol" in ledger_frame.columns else []
-            )
+            _normalized_ledger_for_identity=normalise_ledger(ledger_frame)
+            _corporate_symbols=_normalized_ledger_for_identity["symbol"].dropna().astype(str).str.strip().str.upper().unique().tolist()
             _corporate_isins=sorted({
                 SYMBOL_TO_ISIN[symbol] for symbol in _corporate_symbols
                 if symbol in SYMBOL_TO_ISIN
