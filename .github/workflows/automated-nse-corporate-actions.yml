@@ -56,7 +56,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           python -m scripts.check_nse_corporate_action_health \
-            --max-ingestion-age-minutes 60 \\
+            --max-ingestion-age-minutes 60 \
             --max-master-age-minutes 60 > artifacts/nse-corporate-actions/health_report.json
 
       - name: Upload execution evidence
