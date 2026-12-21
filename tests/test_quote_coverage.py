@@ -25,6 +25,7 @@ def test_coverage_distinguishes_available_missing_and_stale_quotes():
     assert result["stale"] == 1
     assert result["coverage_pct"] == 50.0
     assert result["missing_symbols"] == ["GAMMA", "DELTA"]
+    assert result["fresh_symbols"] == ["ALPHA"]
     assert result["stale_symbols"] == ["BETA"]
 
 
@@ -48,6 +49,7 @@ def test_empty_expected_universe_returns_complete_result_schema():
         pd.DataFrame(columns=["Instrument", "Price", "As of"]), []
     )
     assert result["expected"] == 0
+    assert result["fresh_symbols"] == []
     assert result["invalid_timestamp_symbols"] == []
     assert result["latest_observation"] is None
 
