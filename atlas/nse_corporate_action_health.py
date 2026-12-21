@@ -45,9 +45,9 @@ SELECT
     (SELECT COUNT(*)::INTEGER FROM nse_corporate_action_ingestion_runs) AS ingestion_runs,
     (SELECT COUNT(*)::INTEGER FROM nse_corporate_action_observations) AS observations,
     (SELECT COUNT(*)::INTEGER FROM nse_security_master_snapshots) AS master_snapshots
-FROM latest_run
-CROSS JOIN latest_master
-CROSS JOIN candidate_health
+FROM candidate_health
+LEFT JOIN latest_run ON TRUE
+LEFT JOIN latest_master ON TRUE
 """
 
 
