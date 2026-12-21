@@ -100,6 +100,20 @@ def test_duplicate_exchange_records_are_ambiguous():
     assert result.iloc[0]["status"] == "ambiguous_exchange"
 
 
+def test_bonus_and_consolidation_ratios_are_reconciled_explicitly():
+    exchange = exchange_rows([
+        [ISIN, "2026-12-24", "bonus_issue", 2.0, "url", "1", "Bonus 2:1"],
+        [ISIN, "2026-12-25", "share_consolidation", 0.2, "url", "2", "Consolidation 5:1"],
+    ])
+    provider = provider_rows([
+        ["ALPHA", "2026-12-24", "bonus", 2.0, "dalalos", "retrieved"],
+        ["ALPHA", "2026-12-25", "consolidation", 0.2, "dalalos", "retrieved"],
+    ])
+    result = reconcile_corporate_action_events(exchange, provider, {"ALPHA": ISIN})
+    assert result["event_type"].tolist() == ["bonus_issue", "share_consolidation"]
+    assert result["status"].tolist() == ["matched", "matched"]
+
+
 def test_unknown_event_types_are_not_silently_mapped_to_supported_events():
     exchange = exchange_rows([
         [ISIN, "2026-06-10", "bonus", 1.0, "url", "1", "Bonus 1:1"],
