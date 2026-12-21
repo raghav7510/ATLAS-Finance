@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from atlas.market_data import MarketDataError, YahooFinanceProvider, latest_raw_close_prices
+from atlas.instrument_mapping import fetch_mapped_batch_history, fetch_mapped_history
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
 from atlas.quote_coverage import quote_coverage_summary
 from atlas.market_analytics import market_breadth, sector_performance
@@ -110,46 +111,38 @@ def fetch_index_history(period="1mo"):
 
 @st.cache_data(ttl=900,show_spinner=False)
 def fetch_portfolio_history(symbols):
-    tickers={"NIFTY 50":"^NSEI"}
-    tickers.update({
-        str(sym).strip().upper():
-        (str(sym).strip().upper() if str(sym).strip().upper().endswith((".NS",".BO"))
-         else str(sym).strip().upper()+".NS")
+    requested={"NIFTY 50":"^NSEI"}
+    requested.update({
+        str(sym).strip().upper():str(sym).strip().upper()
         for sym in symbols if str(sym).strip()
     })
-    if not tickers:
+    if not requested:
         return pd.DataFrame()
-    provider=YahooFinanceProvider()
-    try:
-        histories=provider.get_batch_history(list(tickers.values()),period="1y",interval="1d")
-    except MarketDataError:
-        return pd.DataFrame()
-    reverse={ticker:symbol for symbol,ticker in tickers.items()}
+    histories=fetch_mapped_batch_history(
+        YahooFinanceProvider(), requested, period="1y", interval="1d"
+    )
     columns={}
-    for ticker,history in histories.items():
+    for instrument,history in histories.items():
         column="adjusted_close" if "adjusted_close" in history.frame.columns else "close"
-        columns[reverse[ticker]]=pd.to_numeric(history.frame[column],errors="coerce")
+        columns[instrument]=pd.to_numeric(history.frame[column],errors="coerce")
     if not columns:
         return pd.DataFrame()
     return pd.DataFrame(columns).sort_index().dropna(axis=1,how="all").dropna(how="all")
 
+
 @st.cache_data(ttl=900,show_spinner=False)
 def fetch_portfolio_mark_prices(symbols):
     """Return raw (unadjusted) close prices for current ledger valuation."""
-    tickers={
-        str(sym).strip().upper():
-        (str(sym).strip().upper() if str(sym).strip().upper().endswith((".NS",".BO"))
-         else str(sym).strip().upper()+".NS")
+    requested={
+        str(sym).strip().upper():str(sym).strip().upper()
         for sym in symbols if str(sym).strip()
     }
-    if not tickers:
+    if not requested:
         return {}, None
-    histories=YahooFinanceProvider().get_batch_history(
-        list(tickers.values()), period="5d", interval="1d"
+    histories=fetch_mapped_batch_history(
+        YahooFinanceProvider(), requested, period="5d", interval="1d"
     )
-    reverse={ticker:symbol for symbol,ticker in tickers.items()}
-    ticker_prices=latest_raw_close_prices(histories)
-    prices={reverse[ticker]:value for ticker,value in ticker_prices.items() if ticker in reverse}
+    prices=latest_raw_close_prices(histories)
     as_of=max(
         (pd.Timestamp(history.provenance.as_of) for history in histories.values()),
         default=None,
@@ -175,24 +168,23 @@ def fetch_fundamental_scan(symbol_pairs,frequency="annual",metadata_rows=()):
 @st.cache_data(ttl=21600,show_spinner=False)
 def fetch_scanner_histories(symbols):
     """Fetch one year of daily bars for an explicitly requested scanner run."""
-    tickers={
-        str(symbol).strip().upper():
-        (str(symbol).strip().upper() if str(symbol).strip().upper().endswith((".NS",".BO"))
-         else str(symbol).strip().upper()+".NS")
+    requested={
+        str(symbol).strip().upper():str(symbol).strip().upper()
         for symbol in symbols if str(symbol).strip()
     }
-    if not tickers:
+    if not requested:
         return {}
-    histories=YahooFinanceProvider().get_batch_history(
-        list(tickers.values()), period="1y", interval="1d", batch_size=50
+    histories=fetch_mapped_batch_history(
+        YahooFinanceProvider(), requested, period="1y", interval="1d", batch_size=50
     )
-    reverse={ticker:symbol for symbol,ticker in tickers.items()}
-    return {reverse[ticker]: history.frame for ticker,history in histories.items() if ticker in reverse}
+    return {instrument:history.frame for instrument,history in histories.items()}
 
 
 @st.cache_data(ttl=1800,show_spinner=False)
 def fetch_stock_history(symbol,period="2y"):
-    return YahooFinanceProvider().get_history(symbol,period=period,interval="1d")
+    return fetch_mapped_history(
+        YahooFinanceProvider(), symbol, period=period, interval="1d"
+    )
 
 @st.cache_data(ttl=900,show_spinner=False)
 def fetch_market_quotes():
@@ -225,22 +217,20 @@ def fetch_market_quotes():
         pass
 
     provider=YahooFinanceProvider()
-    symbols=[ticker for _,ticker in mapping]
     # Intraday requests remain limited to the benchmark and original liquid
     # large-cap watch set. The broader universe uses daily bars only.
-    intraday_symbols=[ticker for _,ticker in INDEX_SYMBOLS+[(s,t) for s,t in NIFTY50]]
-    try:
-        intraday=provider.get_batch_history(intraday_symbols,period="5d",interval="5m",batch_size=50)
-    except MarketDataError:
-        intraday={}
-    try:
-        daily=provider.get_batch_history(symbols,period="5d",interval="1d",batch_size=50)
-    except MarketDataError:
-        daily={}
+    intraday_instruments=dict(INDEX_SYMBOLS+[(s,t) for s,t in NIFTY50])
+    daily_instruments=dict(mapping)
+    intraday=fetch_mapped_batch_history(
+        provider, intraday_instruments, period="5d", interval="5m", batch_size=50
+    )
+    daily=fetch_mapped_batch_history(
+        provider, daily_instruments, period="5d", interval="1d", batch_size=50
+    )
     records=[]
     for name,ticker in mapping:
-        fast=intraday.get(ticker)
-        slow=daily.get(ticker)
+        fast=intraday.get(name)
+        slow=daily.get(name)
         fast_close=fast.frame["close"].dropna() if fast is not None else pd.Series(dtype=float)
         slow_close=slow.frame["close"].dropna() if slow is not None else pd.Series(dtype=float)
         if len(fast_close)>=2:
