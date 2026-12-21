@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
 import os
@@ -144,7 +144,7 @@ def fetch_yahoo_provider_events(
     the coverage frame and are excluded from exchange-only comparisons.
     """
     from atlas.instrument_mapping import fetch_mapped_history
-    from atlas.market_data import MarketDataError, YahooFinanceProvider, corporate_action_events
+    from atlas.market_data import YahooFinanceProvider, corporate_action_events
 
     client = provider or YahooFinanceProvider()
     requested = list(dict.fromkeys(str(symbol).strip().upper() for symbol in symbols if str(symbol).strip()))
