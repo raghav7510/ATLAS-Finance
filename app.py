@@ -7,7 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from atlas.market_data import MarketDataError, YahooFinanceProvider, latest_raw_close_prices
-from atlas.instrument_mapping import fetch_mapped_batch_history, fetch_mapped_history
+from atlas.instrument_mapping import fetch_mapped_batch_history, fetch_mapped_history, yahoo_route_label
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
 from atlas.quote_coverage import quote_coverage_summary
 from atlas.market_analytics import market_breadth, sector_performance
@@ -253,7 +253,7 @@ def fetch_market_quotes():
             })
             continue
         source_ticker=selected.symbol
-        route_status="Verified alias" if source_ticker != ticker else "Primary"
+        route_status=yahoo_route_label(ticker, source_ticker)
         records.append({
             "Instrument":name,"Price":last,"Change":last-base,
             "Change %":(last/base-1)*100 if base else np.nan,
