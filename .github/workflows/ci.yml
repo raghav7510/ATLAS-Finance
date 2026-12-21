@@ -91,4 +91,4 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install pandas requests pytest "psycopg[binary]>=3.2,<4"
       - name: Test migrations and durable persistence
-        run: python -m pytest -q tests/test_nse_corporate_action_migrations.py tests/test_nse_corporate_action_store_integration.py tests/test_corporate_action_pipeline.py
+        run: python -m pytest -q tests/test_nse_corporate_action_migrations.py tests/test_nse_corporate_action_store_integration.py tests/test_corporate_action_pipeline.py tests/test_private_portfolio_store_integration.py
