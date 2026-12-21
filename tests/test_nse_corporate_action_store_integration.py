@@ -7,11 +7,14 @@ import pandas as pd
 import pytest
 
 from atlas.corporate_action_pipeline import (
+    fetch_yahoo_provider_events,
     load_latest_nse_symbol_isin_map,
     load_persisted_nse_corporate_action_events,
+    persist_corporate_action_reconciliation_run,
     reconcile_persisted_nse_corporate_actions,
 )
 from atlas.nse_corporate_action_health import get_nse_corporate_action_health
+from atlas.market_data import DataProvenance, PriceHistory
 from atlas.nse_corporate_action_store import persist_nse_rss_observations
 from scripts.migrate_nse_corporate_actions import apply_migrations
 
@@ -234,3 +237,85 @@ def test_persisted_exchange_event_reconciles_to_provider_event(database_url):
     assert len(result) == 1
     assert result.iloc[0]["status"] == "matched"
     assert result.iloc[0]["difference"] == 0.0
+
+
+def test_fetch_yahoo_provider_events_extracts_actions_with_provenance(monkeypatch):
+    import atlas.instrument_mapping
+
+    index = pd.DatetimeIndex(["2026-12-20", "2026-12-21"], tz="Asia/Kolkata")
+    frame = pd.DataFrame({
+        "open": [100.0, 100.0], "high": [101.0, 101.0],
+        "low": [99.0, 99.0], "close": [100.0, 100.0],
+        "volume": [1000, 1100], "dividends": [0.0, 5.0],
+        "stock_splits": [0.0, 0.0],
+    }, index=index)
+    history = PriceHistory(
+        symbol="ALPHA.NS",
+        frame=frame,
+        provenance=DataProvenance(
+            provider="yfinance",
+            retrieved_at="2026-12-22T10:05:00+00:00",
+            as_of="2026-12-21T00:00:00+05:30",
+            data_status="third_party_delayed_or_eod",
+            is_exchange_authorised=False,
+        ),
+    )
+    monkeypatch.setattr(
+        atlas.instrument_mapping,
+        "fetch_mapped_history",
+        lambda provider, symbol, **kwargs: history,
+    )
+    events, coverage = fetch_yahoo_provider_events(
+        ["ALPHA"], start_date="2026-12-01", end_date="2026-12-31",
+        provider=object(),
+    )
+    assert len(events) == 1
+    assert events.iloc[0]["event_type"] == "dividend"
+    assert events.iloc[0]["value"] == 5.0
+    assert events.iloc[0]["actual_ticker"] == "ALPHA.NS"
+    assert coverage.iloc[0]["status"] == "available"
+
+
+def test_persists_reconciliation_run_and_provider_evidence(database_url):
+    started = pd.Timestamp("2026-12-22T10:00:00+00:00").to_pydatetime()
+    completed = pd.Timestamp("2026-12-22T10:01:00+00:00").to_pydatetime()
+    exchange = pd.DataFrame([{
+        "isin": "INE000A01011", "symbol": "ALPHA", "ex_date": "2026-12-24",
+        "event_type": "dividend", "value": 5.0,
+        "source_url": "https://nse.example/item/1",
+        "source_record_id": "nse-record-1", "raw_description": "DIVIDEND RS 5 PER SHARE",
+    }])
+    provider = pd.DataFrame([{
+        "symbol": "ALPHA", "date": "2026-12-24", "event_type": "dividend",
+        "value": 5.0, "provider": "yfinance",
+        "retrieved_at": "2026-12-22T10:00:00+00:00",
+        "actual_ticker": "ALPHA.NS", "value_unit": "INR_PER_SHARE",
+    }])
+    coverage = pd.DataFrame([{
+        "symbol": "ALPHA", "status": "available", "actual_ticker": "ALPHA.NS",
+        "retrieved_at": "2026-12-22T10:00:00+00:00", "event_count": 1, "error": None,
+    }])
+    result = reconcile_persisted_nse_corporate_actions(
+        provider, {"ALPHA": "INE000A01011"}, database_url,
+        start_date="2026-12-24", end_date="2026-12-24",
+    )
+    run_id = persist_corporate_action_reconciliation_run(
+        started_at=started, completed_at=completed,
+        exchange_events=exchange, provider_events=provider,
+        provider_coverage=coverage, results=result,
+        database_url=database_url, start_date="2026-12-24", end_date="2026-12-24",
+    )
+    import psycopg
+    with psycopg.connect(database_url) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT provider_event_count, result_count, status_counts, provider_coverage, provider_observations, results FROM nse_corporate_action_reconciliation_runs WHERE run_id = %s",
+                (run_id,),
+            )
+            row = cursor.fetchone()
+    assert row[0] == 1
+    assert row[1] == 1
+    assert row[2] == {"matched": 1}
+    assert row[3][0]["status"] == "available"
+    assert row[4][0]["actual_ticker"] == "ALPHA.NS"
+    assert row[5][0]["status"] == "matched"
