@@ -13,6 +13,9 @@ from typing import Protocol, runtime_checkable
 import pandas as pd
 
 
+EXCHANGE_TIMEZONE = "Asia/Kolkata"
+
+
 class MarketDataError(RuntimeError):
     """Raised when a market-data provider returns unusable data."""
 
@@ -58,9 +61,16 @@ def normalise_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
     missing = required.difference(data.columns)
     if missing:
         raise MarketDataError(f"OHLCV response is missing: {', '.join(sorted(missing))}.")
-    data.index = pd.to_datetime(data.index, errors="coerce")
+    data.index = pd.DatetimeIndex(pd.to_datetime(data.index, errors="coerce"))
     if data.index.isna().any():
         raise MarketDataError("Provider returned invalid price dates.")
+    # All Atlas instruments are Indian-listed equities or Indian benchmarks.
+    # Naive daily labels represent exchange-local dates; aware timestamps are
+    # converted to IST so UI dates and provenance never shift to the prior UTC day.
+    if data.index.tz is None:
+        data.index = data.index.tz_localize(EXCHANGE_TIMEZONE)
+    else:
+        data.index = data.index.tz_convert(EXCHANGE_TIMEZONE)
     if data.index.has_duplicates:
         raise MarketDataError("Provider returned duplicate price dates.")
     for column in required:
