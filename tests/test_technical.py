@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from atlas.technical import calculate_indicators
+from atlas.market_data import normalise_ohlcv
 
 
 def ohlcv(rows=260):
@@ -27,7 +28,8 @@ def test_indicator_output_has_expected_columns_and_preserves_index():
         "plus_di_14", "minus_di_14", "adx_14", "volume_sma_20",
     }
     assert expected.issubset(result.columns)
-    assert result.index.equals(frame.index)
+    assert result.index.equals(normalise_ohlcv(frame).index)
+    assert str(result.index.tz) == "Asia/Kolkata"
     assert result["sma_200"].notna().sum() == len(frame) - 199
     assert result["rsi_14"].dropna().between(0, 100).all()
     assert result["bollinger_upper_20"].dropna().ge(
