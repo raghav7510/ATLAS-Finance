@@ -348,3 +348,64 @@ def save_research_note(
                 (subject, ticker, title.strip(), note_body, Jsonb(clean_tags)),
             )
             return str(cursor.fetchone()[0])
+
+def _list_user_rows(
+    *, user_id: str, table: str, columns: str, database_url: str | None = None,
+) -> pd.DataFrame:
+    allowed = {
+        "atlas_portfolio_accounts",
+        "atlas_saved_watchlists",
+        "atlas_saved_scans",
+        "atlas_user_alerts",
+        "atlas_research_notes",
+        "atlas_portfolio_import_batches",
+    }
+    if table not in allowed:
+        raise PortfolioStoreError("Unsupported private workspace table.")
+    subject, dsn = _validate_identity(user_id, database_url)
+    try:
+        import psycopg
+    except ImportError as exc:
+        raise PortfolioStoreError("Install psycopg[binary]>=3.2,<4.") from exc
+    with psycopg.connect(dsn, connect_timeout=15) as connection:
+        with connection.cursor() as cursor:
+            _set_tenant(cursor, subject)
+            cursor.execute(
+                f"SELECT {columns} FROM {table} WHERE user_id = %s ORDER BY updated_at DESC NULLS LAST",
+                (subject,),
+            )
+            rows = cursor.fetchall()
+            names = [column.name for column in cursor.description]
+    return pd.DataFrame(rows, columns=names)
+
+
+def list_watchlists(*, user_id: str, database_url: str | None = None) -> pd.DataFrame:
+    return _list_user_rows(
+        user_id=user_id, table="atlas_saved_watchlists",
+        columns="watchlist_id, name, symbols, created_at, updated_at",
+        database_url=database_url,
+    )
+
+
+def list_saved_scans(*, user_id: str, database_url: str | None = None) -> pd.DataFrame:
+    return _list_user_rows(
+        user_id=user_id, table="atlas_saved_scans",
+        columns="scan_id, name, scan_type, configuration, created_at, updated_at",
+        database_url=database_url,
+    )
+
+
+def list_alerts(*, user_id: str, database_url: str | None = None) -> pd.DataFrame:
+    return _list_user_rows(
+        user_id=user_id, table="atlas_user_alerts",
+        columns="alert_id, name, alert_type, configuration, is_enabled, last_evaluated_at, last_triggered_at, created_at, updated_at",
+        database_url=database_url,
+    )
+
+
+def list_research_notes(*, user_id: str, database_url: str | None = None) -> pd.DataFrame:
+    return _list_user_rows(
+        user_id=user_id, table="atlas_research_notes",
+        columns="note_id, symbol, title, note_body, tags, created_at, updated_at",
+        database_url=database_url,
+    )
