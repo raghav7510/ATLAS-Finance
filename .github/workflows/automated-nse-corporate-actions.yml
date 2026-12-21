@@ -53,6 +53,13 @@ jobs:
           python -m scripts.ingest_nse_corporate_action_rss \
             --output-dir artifacts/nse-corporate-actions
 
+      - name: Verify persisted pipeline health
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          python -m scripts.check_nse_corporate_action_health \
+            --max-ingestion-age-minutes 60 > artifacts/nse-corporate-actions/health_report.json
+
       - name: Upload execution evidence
         if: always()
         uses: actions/upload-artifact@v4
