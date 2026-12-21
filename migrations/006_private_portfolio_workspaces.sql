@@ -12,6 +12,21 @@ CREATE TABLE IF NOT EXISTS atlas_portfolio_accounts (
     UNIQUE (user_id, account_name)
 );
 
+CREATE TABLE IF NOT EXISTS atlas_portfolio_holdings_snapshots (
+    snapshot_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id TEXT NOT NULL,
+    account_id UUID NOT NULL,
+    broker_name TEXT NOT NULL,
+    file_sha256 TEXT NOT NULL,
+    as_of_date DATE NOT NULL,
+    holdings JSONB NOT NULL,
+    validation_issues JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    FOREIGN KEY (account_id, user_id)
+        REFERENCES atlas_portfolio_accounts (account_id, user_id) ON DELETE CASCADE,
+    UNIQUE (user_id, file_sha256)
+);
+
 CREATE TABLE IF NOT EXISTS atlas_portfolio_import_batches (
     batch_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id TEXT NOT NULL,
@@ -131,6 +146,12 @@ CREATE TABLE IF NOT EXISTS atlas_research_notes (
 ALTER TABLE atlas_portfolio_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE atlas_portfolio_accounts FORCE ROW LEVEL SECURITY;
 CREATE POLICY atlas_portfolio_accounts_tenant_isolation ON atlas_portfolio_accounts
+    USING (user_id = current_setting('atlas.user_id', true))
+    WITH CHECK (user_id = current_setting('atlas.user_id', true));
+
+ALTER TABLE atlas_portfolio_holdings_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE atlas_portfolio_holdings_snapshots FORCE ROW LEVEL SECURITY;
+CREATE POLICY atlas_portfolio_holdings_snapshots_tenant_isolation ON atlas_portfolio_holdings_snapshots
     USING (user_id = current_setting('atlas.user_id', true))
     WITH CHECK (user_id = current_setting('atlas.user_id', true));
 
