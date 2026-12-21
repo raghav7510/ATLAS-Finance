@@ -37,23 +37,23 @@ jobs:
 
       - name: Require durable database configuration
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.ATLAS_DEV_DATABASE_URL }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
-            echo "::error::Repository secret DATABASE_URL is missing. Configure a managed PostgreSQL connection before automated ingestion."
+            echo "::error::Repository secret ATLAS_DEV_DATABASE_URL is missing. Configure a managed PostgreSQL connection before automated ingestion."
             exit 1
           fi
 
       - name: Fetch, parse and persist live NSE feed
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.ATLAS_DEV_DATABASE_URL }}
         run: |
           python -m scripts.ingest_nse_corporate_action_rss \
             --output-dir artifacts/nse-corporate-actions
 
       - name: Verify persisted pipeline health
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.ATLAS_DEV_DATABASE_URL }}
         run: |
           python -m scripts.check_nse_corporate_action_health \
             --max-ingestion-age-minutes 60 \
