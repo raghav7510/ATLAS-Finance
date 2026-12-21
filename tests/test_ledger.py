@@ -149,7 +149,7 @@ def test_verified_split_is_applied_before_post_ex_date_fifo_sale():
     frame = ledger([
         ["2026-01-01", "DEPOSIT", "", np.nan, np.nan, 0, 0, 20000],
         ["2026-01-02", "BUY", "INFY", 100, 100, 0, 0, np.nan],
-        ["2026-01-04", "SELL", "INFY", 150, 60, 0, 0, np.nan],
+        ["2026-01-05", "SELL", "INFY", 150, 60, 0, 0, np.nan],
     ])
     actions = pd.DataFrame([
         {
@@ -160,7 +160,7 @@ def test_verified_split_is_applied_before_post_ex_date_fifo_sale():
         },
         {
             "event_id": "split-1", "isin": "INE009A01021",
-            "ex_date": "2026-01-03", "event_type": "stock_split",
+            "ex_date": "2026-01-04", "event_type": "stock_split",
             "value": 2.0, "value_unit": "NEW_SHARES_PER_OLD_SHARE",
             "verification_status": "verified", "source_authority": "NSE",
         },
