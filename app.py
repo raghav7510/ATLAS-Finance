@@ -1303,7 +1303,7 @@ elif page=="Portfolio Review":
                     "events chronologically through the FIFO ledger. Only exact-ISIN, verified events are applied."
                 )
             elif _corporate_store_configured:
-                st.caption("No verified NSE corporate-action events were returned for the uploaded holdings. The RSS feed is incomplete; absence of an event is not proof that no action occurred.")
+                st.caption("No verified NSE corporate-action events were applied to the open FIFO lots. The RSS feed is incomplete; absence of an applied event is not proof that no action occurred.")
             if ledger_result.open_lots["isin"].isna().any():
                 st.warning("Some open FIFO lots lack an exact NIFTY 500 ISIN mapping and were excluded from corporate-action adjustment.")
             if not corporate_dividends.empty:
