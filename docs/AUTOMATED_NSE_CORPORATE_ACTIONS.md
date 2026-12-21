@@ -75,7 +75,7 @@ The runner applies ordered SQL files transactionally and records each completed 
 - The RSS feed is a rolling discovery feed and is not certified as a complete historical corporate-action master. Missed items cannot be assumed recoverable.
 - Exact name+series matching is conservative but is not a substitute for issuer notices or historical security-master records.
 - Provider reconciliation is a third-party cross-check, not official certification. The pipeline does not yet certify adjusted-close methodology or event completeness.
-- The health report includes RSS and security-master age, reconciliation age (36-hour freshness window), identity-resolution coverage and manual-review counts. Ingestion refuses to run unless all five schema migrations are installed.
+- The health report includes RSS and security-master age, reconciliation age (36-hour freshness window), identity-resolution coverage and manual-review counts. It fails on stale reconciliation after the first reconciliation run; a never-run state is temporarily allowed until the scheduled workflow has executed. Ingestion refuses to run unless all five schema migrations are installed.
 - `atlas.corporate_action_pipeline` loads only normalized, identity-resolved events from PostgreSQL, derives an unambiguous symbol-to-ISIN map from the latest validated security-master snapshot, and passes both to the deterministic provider reconciliation engine. Provider observations remain an explicit input; the adapter does not invent provider data.
 - Artifact retention is diagnostic only. PostgreSQL is the durable record.
 - No user portfolio or broker credentials are stored.
