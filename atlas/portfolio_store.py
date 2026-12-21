@@ -34,7 +34,7 @@ def transaction_fingerprint(row: dict[str, Any]) -> str:
     fields = {
         "date": pd.Timestamp(row["date"]).date().isoformat(),
         "action": str(row["action"]).upper(),
-        "symbol": str(row.get("symbol") or "").upper(),
+        "symbol": str(row.get("symbol") or "").strip().upper(),
         "quantity": None if pd.isna(row.get("quantity")) else format(float(row["quantity"]), ".8f"),
         "price": None if pd.isna(row.get("price")) else format(float(row["price"]), ".8f"),
         "fees": format(float(row.get("fees") or 0), ".8f"),
