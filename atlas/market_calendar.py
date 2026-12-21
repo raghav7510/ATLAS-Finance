@@ -27,9 +27,7 @@ NSE_EQUITY_HOLIDAYS: dict[int, frozenset[date]] = {
     )
 }
 
-NSE_SPECIAL_SESSIONS: dict[date, time] = {
-    date(2026, 11, 8): time(19, 0),
-}
+NSE_SPECIAL_SESSION_DATES = frozenset({date(2026, 11, 8)})
 
 
 def _to_ist(value: datetime | pd.Timestamp | str) -> pd.Timestamp:
@@ -47,8 +45,8 @@ def is_nse_equity_session(day: date) -> bool | None:
     """Return session status, or None when that year's holiday calendar is absent."""
     if not calendar_supported(day):
         return None
-    if day in NSE_SPECIAL_SESSIONS:
-        return True
+    if day in NSE_SPECIAL_SESSION_DATES:
+        return None
     return day.weekday() < 5 and day not in NSE_EQUITY_HOLIDAYS[day.year]
 
 
@@ -64,7 +62,7 @@ def latest_completed_nse_session(
         session = is_nse_equity_session(candidate)
         if session is None:
             return None
-        close_time = NSE_SPECIAL_SESSIONS.get(candidate, REGULAR_SESSION_CLOSE)
+        close_time = REGULAR_SESSION_CLOSE
         if session and now.time() >= close_time:
             return candidate
     return None
@@ -91,6 +89,15 @@ def nse_session_freshness(
             "last_completed_session": latest_session.isoformat() if latest_session else None,
             "calendar_year": evaluated.year,
             "calendar_status": "unsupported_year",
+        }
+
+    if observed_day in NSE_SPECIAL_SESSION_DATES:
+        return {
+            "status": "unknown",
+            "session_lag": None,
+            "last_completed_session": latest_session.isoformat() if latest_session else None,
+            "calendar_year": evaluated.year,
+            "calendar_status": "special_session_hours_unverified",
         }
 
     if observed_day > evaluated.date():
