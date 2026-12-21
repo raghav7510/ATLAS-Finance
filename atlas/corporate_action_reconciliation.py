@@ -14,7 +14,12 @@ import pandas as pd
 
 
 ISIN_PATTERN = re.compile(r"^[A-Z]{2}[A-Z0-9]{10}$")
-SUPPORTED_EVENT_TYPES = {"dividend", "stock_split"}
+SUPPORTED_EVENT_TYPES = {"dividend", "stock_split", "bonus_issue", "share_consolidation"}
+EVENT_TYPE_ALIASES = {
+    "split": "stock_split",
+    "bonus": "bonus_issue",
+    "consolidation": "share_consolidation",
+}
 RESULT_COLUMNS = [
     "isin", "ex_date", "event_type", "status", "exchange_value",
     "provider_value", "difference", "exchange_source_url",
@@ -54,6 +59,11 @@ def _normalise_value(value: object, label: str) -> float:
     if not math.isfinite(number) or number <= 0:
         raise CorporateActionReconciliationError(f"{label} must be finite and greater than zero.")
     return number
+
+
+def _normalise_event_type(value: object) -> str:
+    event_type = str(value).strip().lower()
+    return EVENT_TYPE_ALIASES.get(event_type, event_type)
 
 
 def _normalise_isin(value: object) -> str:
@@ -108,7 +118,7 @@ def reconcile_corporate_action_events(
     exchange_rows: dict[tuple[str, str, str], list[dict]] = {}
     for index, row in exchange_events.iterrows():
         isin = _normalise_isin(row["isin"])
-        event_type = str(row["event_type"]).strip().lower()
+        event_type = _normalise_event_type(row["event_type"])
         if event_type not in SUPPORTED_EVENT_TYPES:
             continue
         date = _normalise_date(row["ex_date"], "Exchange")
