@@ -101,6 +101,7 @@ def persist_nse_rss_observations(
                     payload_bytes, item_count, http_metadata, channel_metadata, raw_payload
                 ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (run_id) DO NOTHING
+                RETURNING run_id
                 """,
                 (
                     run_id, source_url, retrieved_at, int(http_metadata["status_code"]),
@@ -108,6 +109,16 @@ def persist_nse_rss_observations(
                     Jsonb(http_metadata), Jsonb(parsed["channel"]), raw_payload,
                 ),
             )
+            # Replaying the same payload at the same retrieval timestamp must
+            # not increment observation counters a second time.
+            if cursor.fetchone() is None:
+                return {
+                    "run_id": run_id,
+                    "feed_items": len(parsed["items"]),
+                    "new_observations": 0,
+                    "repeat_observations": 0,
+                    "duplicate_run": 1,
+                }
 
             inserted = 0
             updated = 0
