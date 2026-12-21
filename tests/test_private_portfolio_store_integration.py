@@ -57,6 +57,7 @@ def test_broker_import_is_idempotent_and_preserves_source_row_numbers():
     import hashlib
     import pandas as pd
     import psycopg
+    import uuid
 
     from atlas.portfolio_store import persist_ledger_import
 
@@ -88,7 +89,7 @@ def test_broker_import_is_idempotent_and_preserves_source_row_numbers():
                 FROM atlas_portfolio_statement_rows
                 WHERE batch_id=%s ORDER BY source_row_number
                 """,
-                (result["batch_id"],),
+                (uuid.UUID(result["batch_id"]),),
             )
             rows = cursor.fetchall()
     assert rows == [(1, "2026-02-01T00:00:00"), (2, "2026-01-01T00:00:00")]
