@@ -427,8 +427,12 @@ def record_alert_evaluation(
     database_url: str | None = None,
 ) -> None:
     subject, dsn = _validate_identity(user_id, database_url)
+    from uuid import UUID
     try:
+        alert_uuid = UUID(str(alert_id))
         import psycopg
+    except (ValueError, TypeError) as exc:
+        raise PortfolioStoreError("alert_id must be a valid UUID.") from exc
     except ImportError as exc:
         raise PortfolioStoreError("Install psycopg[binary]>=3.2,<4.") from exc
     with psycopg.connect(dsn, connect_timeout=15) as connection:
@@ -442,7 +446,7 @@ def record_alert_evaluation(
                     updated_at=NOW()
                 WHERE user_id=%s AND alert_id=%s AND is_enabled=TRUE
                 """,
-                (bool(triggered), subject, alert_id),
+                (bool(triggered), subject, alert_uuid),
             )
             if cursor.rowcount != 1:
                 raise PortfolioStoreError("Alert was not found, is disabled, or is not owned by this user.")
