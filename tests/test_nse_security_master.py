@@ -45,3 +45,15 @@ def test_rejects_naive_retrieval_timestamp():
     )
     with pytest.raises(NSESecurityMasterError, match="timezone"):
         parse_nse_equity_security_master(payload, retrieved_at="2026-12-22T10:00:00")
+
+def test_security_master_minimum_row_guard_rejects_truncated_live_snapshot():
+    payload = (
+        b'"SYMBOL","NAME OF COMPANY","SERIES","ISIN NUMBER"\n'
+        b'"ALPHA","Alpha Industries Limited","EQ","INE000A01011"\n'
+    )
+    with pytest.raises(NSESecurityMasterError, match="minimum expected"):
+        parse_nse_equity_security_master(
+            payload,
+            retrieved_at="2026-12-22T10:00:00+05:30",
+            minimum_rows=1000,
+        )
