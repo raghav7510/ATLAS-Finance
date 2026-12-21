@@ -34,9 +34,9 @@ def event(event_id, event_type, value, unit, ex_date="2026-12-20", isin="INE002A
 
 def test_verified_split_bonus_and_dividend_adjust_exact_isin_lots():
     events = pd.DataFrame([
-        event("div-1", "dividend", 5.0, "INR_PER_SHARE"),
-        event("split-1", "stock_split", 2.0, "NEW_SHARES_PER_OLD_SHARE"),
-        event("bonus-1", "bonus_issue", 0.5, "BONUS_SHARES_PER_EXISTING_SHARE"),
+        event("div-1", "dividend", 5.0, "INR_PER_SHARE", ex_date="2026-12-20"),
+        event("split-1", "stock_split", 2.0, "NEW_SHARES_PER_OLD_SHARE", ex_date="2026-12-21"),
+        event("bonus-1", "bonus_issue", 0.5, "BONUS_SHARES_PER_EXISTING_SHARE", ex_date="2026-12-22"),
     ])
     result = apply_verified_corporate_actions(
         lot_frame(), events, as_of="2026-12-22"
