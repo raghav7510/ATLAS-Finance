@@ -106,7 +106,7 @@ def fetch_nse_equity_security_master(
     client = session or requests.Session()
     retry = Retry(
         total=3, connect=2, read=2, status=3, backoff_factor=1.0,
-        status_forcelist=(403, 429, 500, 502, 503, 504),
+        status_forcelist=(429, 500, 502, 503, 504),
         allowed_methods=frozenset({"GET"}), respect_retry_after_header=True,
         raise_on_status=False,
     )
