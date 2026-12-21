@@ -63,7 +63,7 @@ def latest_completed_nse_session(
         if session is None:
             return None
         close_time = REGULAR_SESSION_CLOSE
-        if session and now.time() >= close_time:
+        if session and (candidate < now.date() or now.time() >= close_time):
             return candidate
     return None
 
