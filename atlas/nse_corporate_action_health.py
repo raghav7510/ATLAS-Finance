@@ -75,9 +75,25 @@ def get_nse_corporate_action_health(
                 raise RuntimeError("Health query returned no row.")
             columns = [column.name for column in cursor.description]
     data = dict(zip(columns, row, strict=True))
-    now = datetime.now(timezone.utc)
-    latest_ingestion = data["latest_ingestion_at"]
-    latest_master = data["latest_master_at"]
+    return derive_nse_corporate_action_health(
+        data, max_ingestion_age_minutes=max_ingestion_age_minutes
+    )
+
+
+def derive_nse_corporate_action_health(
+    data: dict[str, Any],
+    *,
+    max_ingestion_age_minutes: int = 60,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Derive health labels from one database snapshot; exposed for unit testing."""
+    if not isinstance(max_ingestion_age_minutes, int) or max_ingestion_age_minutes <= 0:
+        raise ValueError("max_ingestion_age_minutes must be a positive integer.")
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware.")
+    latest_ingestion = data.get("latest_ingestion_at")
+    latest_master = data.get("latest_master_at")
     ingestion_age = (
         max(0.0, (now - latest_ingestion.astimezone(timezone.utc)).total_seconds() / 60)
         if latest_ingestion else None
@@ -86,9 +102,10 @@ def get_nse_corporate_action_health(
         max(0.0, (now - latest_master.astimezone(timezone.utc)).total_seconds() / 60)
         if latest_master else None
     )
-    candidate_count = int(data["candidates"] or 0)
-    resolved_count = int(data["resolved"] or 0)
-    data.update(
+    candidate_count = int(data.get("candidates") or 0)
+    resolved_count = int(data.get("resolved") or 0)
+    result = dict(data)
+    result.update(
         evaluated_at=now.isoformat(),
         ingestion_age_minutes=round(ingestion_age, 2) if ingestion_age is not None else None,
         master_age_minutes=round(master_age, 2) if master_age is not None else None,
@@ -106,4 +123,4 @@ def get_nse_corporate_action_health(
             else "review_required"
         ),
     )
-    return data
+    return result
