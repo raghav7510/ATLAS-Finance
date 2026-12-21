@@ -87,11 +87,12 @@ def persist_nse_rss_observations(
                 SELECT COUNT(*) FROM atlas_schema_migrations
                 WHERE migration_name IN (
                     '001_nse_corporate_actions.sql',
-                    '002_nse_security_master_identity.sql'
+                    '002_nse_security_master_identity.sql',
+                    '003_nse_security_master_raw_payload.sql'
                 )
                 """
             )
-            if cursor.fetchone()[0] != 2:
+            if cursor.fetchone()[0] != 3:
                 raise RuntimeError(
                     "NSE corporate-actions migrations are incomplete. "
                     "Run python -m scripts.migrate_nse_corporate_actions first."
