@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 import pandas as pd
-from atlas.provider_audit import classify_observation, extract_symbol_frame, alternate_yahoo_tickers, resolved_observation_status
+from atlas.provider_audit import classify_observation, extract_symbol_frame, alternate_yahoo_tickers, resolved_observation_status, resolved_session_status
 
 def test_fresh_and_stale_observations():
     now=datetime(2026,12,21,12,tzinfo=timezone.utc)
@@ -59,3 +59,22 @@ def test_audit_reports_exchange_local_timestamp_not_previous_utc_date():
     result = classify_observation(frame, evaluated_at=now, max_age_days=5)
     assert result["as_of"] == "2026-12-18T00:00:00+05:30"
     assert result["status"] == "available_fresh"
+
+
+def test_december_18_observation_is_stale_after_december_21_session():
+    now = datetime(2026, 12, 21, 18, 46, tzinfo=timezone.utc)
+    frame = pd.DataFrame(
+        {"Close": [100.]},
+        index=pd.DatetimeIndex(["2026-12-18T00:00:00+00:00"]),
+    )
+    result = classify_observation(frame, evaluated_at=now, max_age_days=5)
+    assert result["status"] == "available_fresh"  # Legacy calendar-day metric.
+    assert result["session_status"] == "stale"
+    assert result["session_lag"] == 1
+    assert result["last_completed_session"] == "2026-12-21"
+
+
+def test_resolved_session_status_prefers_usable_primary_then_fallback():
+    assert resolved_session_status("fresh", "stale") == "fresh"
+    assert resolved_session_status("unknown", "stale") == "stale"
+    assert resolved_session_status("invalid_session_date", "fresh") == "fresh"
