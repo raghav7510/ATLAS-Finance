@@ -43,6 +43,15 @@ def test_zero_quote_coverage_is_reported_without_division_error():
     assert result["coverage_pct"] == 0.0
 
 
+def test_empty_expected_universe_returns_complete_result_schema():
+    result = quote_coverage_summary(
+        pd.DataFrame(columns=["Instrument", "Price", "As of"]), []
+    )
+    assert result["expected"] == 0
+    assert result["invalid_timestamp_symbols"] == []
+    assert result["latest_observation"] is None
+
+
 def test_future_or_invalid_timestamp_is_not_counted_as_fresh():
     frame = pd.DataFrame([
         {"Instrument": "ALPHA", "Price": 101.0, "As of": "2026-12-22T10:00:00+05:30"},
@@ -54,6 +63,19 @@ def test_future_or_invalid_timestamp_is_not_counted_as_fresh():
     assert result["available"] == 2
     assert result["fresh"] == 0
     assert result["invalid_timestamp"] == 2
+
+
+def test_duplicate_symbols_use_last_row_and_symbols_are_normalised():
+    frame = pd.DataFrame([
+        {"Instrument": " alpha ", "Price": 100.0, "As of": "2026-12-21T10:00:00Z"},
+        {"Instrument": "ALPHA", "Price": 0.0, "As of": "2026-12-21T11:00:00Z"},
+        {"Instrument": " beta ", "Price": 20.0, "As of": "2026-12-21T11:00:00Z"},
+    ])
+    result = quote_coverage_summary(
+        frame, [" alpha ", "BETA"], as_of="2026-12-21T12:00:00Z"
+    )
+    assert result["available"] == 1
+    assert result["missing_symbols"] == ["ALPHA"]
 
 
 def test_rejects_negative_freshness_window():
