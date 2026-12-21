@@ -27,7 +27,7 @@ from atlas.auth import authentication_required, authenticated_subject
 from atlas.portfolio_store import (
     PortfolioStoreError, persist_ledger_import, persist_holdings_snapshot, list_holdings_snapshots, load_verified_nse_corporate_actions, save_watchlist, save_scan,
     save_alert, save_research_note, list_watchlists, list_saved_scans,
-    list_alerts, list_research_notes, list_statement_rows, record_alert_evaluation,
+    list_alerts, list_research_notes, list_statement_rows, record_alert_evaluation, delete_user_workspace,
 )
 from atlas.alerts import AlertEvaluationError, evaluate_price_alert
 from atlas.corporate_action_accounting import apply_verified_corporate_actions, CorporateActionAccountingError
@@ -1695,6 +1695,19 @@ elif page=="Research Workspace":
                 if not notes.empty: st.dataframe(notes,use_container_width=True,hide_index=True)
                 else: st.caption("No research notes yet.")
             except Exception as exc: st.error(f"Could not load research notes: {exc}")
+
+        with st.expander("Delete my private workspace",expanded=False):
+            st.warning("This permanently deletes your saved portfolios, broker imports, holdings snapshots, watchlists, scans, alerts and research notes. It does not delete the OIDC identity or exchange-wide ATLAS data.")
+            delete_confirmation=st.text_input("Type DELETE to confirm",key="atlas_delete_workspace_confirmation")
+            if st.button("Permanently delete my workspace",key="atlas_delete_workspace",type="secondary"):
+                if delete_confirmation != "DELETE":
+                    st.error("Exact confirmation text is required.")
+                else:
+                    try:
+                        deleted_counts=delete_user_workspace(user_id=AUTHENTICATED_USER_ID)
+                        st.success(f"Private workspace deleted. Records removed: {deleted_counts}")
+                        st.rerun()
+                    except Exception as exc: st.error(f"Workspace deletion failed: {exc}")
 
 elif page=="Services":
     hero("WHAT ATLAS OFFERS / RESEARCH SERVICES","A connected research <em>workflow.</em>","ATLAS is designed to help investors and analysts move from market observation to portfolio measurement and structured research. These are the current capabilities and the roadmap—not claims that unfinished tools are already operational.")
