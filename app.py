@@ -85,22 +85,20 @@ def panel_open(k,t):
     st.markdown(f'<div class="panel"><div class="eyebrow">{html_escape(str(k), quote=True)}</div><h3>{html_escape(str(t), quote=True)}</h3>',unsafe_allow_html=True)
 def panel_close(): st.markdown('</div>',unsafe_allow_html=True)
 
-# A broad NIFTY 50 coverage universe. Yahoo Finance symbols are used through yfinance.
-NIFTY50 = [
-("ADANIENT","ADANIENT.NS"),("ADANIPORTS","ADANIPORTS.NS"),("APOLLOHOSP","APOLLOHOSP.NS"),("ASIANPAINT","ASIANPAINT.NS"),
-("AXISBANK","AXISBANK.NS"),("BAJAJ-AUTO","BAJAJ-AUTO.NS"),("BAJFINANCE","BAJFINANCE.NS"),("BAJAJFINSV","BAJAJFINSV.NS"),
-("BEL","BEL.NS"),("BHARTIARTL","BHARTIARTL.NS"),("CIPLA","CIPLA.NS"),("COALINDIA","COALINDIA.NS"),
-("DRREDDY","DRREDDY.NS"),("EICHERMOT","EICHERMOT.NS"),("ETERNAL","ETERNAL.NS"),("GRASIM","GRASIM.NS"),
-("HCLTECH","HCLTECH.NS"),("HDFCBANK","HDFCBANK.NS"),("HDFCLIFE","HDFCLIFE.NS"),("HEROMOTOCO","HEROMOTOCO.NS"),
-("HINDALCO","HINDALCO.NS"),("HINDUNILVR","HINDUNILVR.NS"),("ICICIBANK","ICICIBANK.NS"),("INDUSINDBK","INDUSINDBK.NS"),
-("INFY","INFY.NS"),("ITC","ITC.NS"),("JIOFIN","JIOFIN.NS"),("JSWSTEEL","JSWSTEEL.NS"),
-("KOTAKBANK","KOTAKBANK.NS"),("LT","LT.NS"),("M&M","M&M.NS"),("MARUTI","MARUTI.NS"),
-("NESTLEIND","NESTLEIND.NS"),("NTPC","NTPC.NS"),("ONGC","ONGC.NS"),("POWERGRID","POWERGRID.NS"),
-("RELIANCE","RELIANCE.NS"),("SBILIFE","SBILIFE.NS"),("SBIN","SBIN.NS"),("SHRIRAMFIN","SHRIRAMFIN.NS"),
-("SUNPHARMA","SUNPHARMA.NS"),("TATACONSUM","TATACONSUM.NS"),("TATAMOTORS","TATAMOTORS.NS"),("TATASTEEL","TATASTEEL.NS"),
-("TCS","TCS.NS"),("TECHM","TECHM.NS"),("TITAN","TITAN.NS"),("TRENT","TRENT.NS"),
-("ULTRACEMCO","ULTRACEMCO.NS"),("WIPRO","WIPRO.NS")
-]
+# The application universe is loaded only from a validated, persisted NIFTY 500 snapshot.
+# No static NIFTY 50 fallback is used when the source snapshot is missing or invalid.
+try:
+    _atlas_universe_snapshot = load_universe_snapshot()
+    _atlas_pricing_members = pricing_universe(_atlas_universe_snapshot)
+    NIFTY_UNIVERSE = [
+        (str(row.symbol), str(row.symbol) + ".NS")
+        for row in _atlas_pricing_members.itertuples(index=False)
+    ]
+    NIFTY_UNIVERSE_ERROR = None
+except (FileNotFoundError, ValueError, KeyError, OSError) as _universe_error:
+    NIFTY_UNIVERSE = []
+    NIFTY_UNIVERSE_ERROR = str(_universe_error)
+
 INDEX_SYMBOLS=[("NIFTY 50","^NSEI"),("BANK NIFTY","^NSEBANK"),("SENSEX","^BSESN")]
 @st.cache_data(ttl=300,show_spinner=False)
 def fetch_index_history(period="1mo"):
@@ -206,11 +204,13 @@ def fetch_stock_history(symbol,period="2y"):
 def fetch_market_quotes():
     # Use the persisted, reconciled NIFTY 500 snapshot when present. Until a
     # verified snapshot is deployed, retain the clearly bounded NIFTY 50 fallback.
-    mapping=INDEX_SYMBOLS+[(s,t) for s,t in NIFTY50]
+    mapping=INDEX_SYMBOLS+[(s,t) for s,t in NIFTY_UNIVERSE]
     sector_by_symbol={}
-    universe_name="NIFTY 50"
+    universe_name="NIFTY 500 unavailable"
     snapshot_date=None
-    universe_status="NIFTY 50 fallback · no verified NIFTY 500 snapshot"
+    universe_status=(
+        f"NIFTY 500 snapshot unavailable · {NIFTY_UNIVERSE_ERROR or 'no reconciled instruments'}"
+    )
     try:
         snapshot=load_universe_snapshot()
         eligible=pricing_universe(snapshot)
@@ -229,13 +229,13 @@ def fetch_market_quotes():
             f"NIFTY 500 snapshot {snapshot_date} · "
             f"{len(eligible)} reconciled instruments · {snapshot.freshness}"
         )
-    except (FileNotFoundError, ValueError, KeyError, OSError):
-        pass
+    except (FileNotFoundError, ValueError, KeyError, OSError) as exc:
+        universe_status=f"NIFTY 500 snapshot invalid · {exc}"
 
     provider=YahooFinanceProvider()
-    # Intraday requests remain limited to the benchmark and original liquid
-    # large-cap watch set. The broader universe uses daily bars only.
-    intraday_instruments=dict(INDEX_SYMBOLS+[(s,t) for s,t in NIFTY50])
+    # Intraday requests remain limited to the 50 largest members in the
+    # validated membership file. The full reconciled universe uses daily bars.
+    intraday_instruments=dict(INDEX_SYMBOLS+[(s,t) for s,t in NIFTY_UNIVERSE[:50]])
     daily_instruments=dict(mapping)
     intraday=fetch_mapped_batch_history(
         provider, intraday_instruments, period="5d", interval="5m", batch_size=50
@@ -546,7 +546,7 @@ elif page=="Market Scanners":
         scanner_symbols=scanner_members["symbol"].dropna().astype(str).str.upper().tolist()
         scanner_universe_label=f"NIFTY 500 · {len(scanner_symbols)} reconciled instruments · snapshot {scanner_snapshot.manifest['snapshot_date']}"
     except (FileNotFoundError,ValueError,KeyError,OSError):
-        scanner_symbols=[symbol for symbol,_ in NIFTY50]
+        scanner_symbols=[symbol for symbol,_ in NIFTY_UNIVERSE]
         scanner_universe_label=f"NIFTY 50 fallback · {len(scanner_symbols)} instruments · no verified NIFTY 500 snapshot"
     st.caption(scanner_universe_label)
     st.markdown("**Scan definition**")
@@ -631,7 +631,7 @@ elif page=="Stock Intelligence":
         }
         st.caption(f"Universe: reconciled NIFTY 500 snapshot dated {snapshot.manifest['snapshot_date']} ({snapshot.freshness}).")
     except (FileNotFoundError, ValueError, KeyError, OSError):
-        stock_options={symbol:ticker for symbol,ticker in NIFTY50}
+        stock_options={symbol:ticker for symbol,ticker in NIFTY_UNIVERSE}
         st.warning("No verified NIFTY 500 snapshot is deployed. Search is restricted to the NIFTY 50 fallback.")
     if stock_options:
         selected=st.selectbox("Select listed instrument",options=sorted(stock_options),index=0,key="atlas_stock_select")
@@ -727,7 +727,7 @@ elif page=="Fundamental Intelligence":
         stock_options={str(row.symbol):str(row.symbol)+".NS" for row in eligible.itertuples(index=False)}
         st.caption(f"Universe: reconciled NIFTY 500 snapshot dated {snapshot.manifest['snapshot_date']} ({snapshot.freshness}).")
     except (FileNotFoundError,ValueError,KeyError,OSError):
-        stock_options={symbol:ticker for symbol,ticker in NIFTY50}
+        stock_options={symbol:ticker for symbol,ticker in NIFTY_UNIVERSE}
         st.warning("No verified NIFTY 500 snapshot is deployed. Company selection is restricted to the NIFTY 50 fallback.")
     if stock_options:
         c1,c2=st.columns([2,1])
@@ -830,7 +830,7 @@ elif page=="Fundamental Screener":
         }
         st.caption(f"Universe: reconciled NIFTY 500 snapshot dated {snapshot.manifest['snapshot_date']} ({snapshot.freshness}).")
     except (FileNotFoundError,ValueError,KeyError,OSError):
-        stock_options={symbol:ticker for symbol,ticker in NIFTY50}
+        stock_options={symbol:ticker for symbol,ticker in NIFTY_UNIVERSE}
         bank_symbols={"AXISBANK","HDFCBANK","ICICIBANK","INDUSINDBK","KOTAKBANK"}
         nbfc_symbols={"BAJFINANCE","BAJAJFINSV","CHOLAFIN","JIOFIN"}
         insurer_symbols={"HDFCLIFE","SBILIFE"}
