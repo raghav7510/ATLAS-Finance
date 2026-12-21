@@ -46,7 +46,7 @@ def quote_coverage_summary(
         return {
             "expected": 0, "available": 0, "missing": 0, "fresh": 0,
             "stale": 0, "invalid_timestamp": 0, "coverage_pct": 0.0,
-            "missing_symbols": [], "stale_symbols": [],
+            "missing_symbols": [], "fresh_symbols": [], "stale_symbols": [],
             "invalid_timestamp_symbols": [], "latest_observation": None,
         }
 
@@ -92,6 +92,7 @@ def quote_coverage_summary(
         "invalid_timestamp": len(invalid_timestamp_symbols),
         "coverage_pct": round(len(available_symbols) / len(expected) * 100, 2),
         "missing_symbols": missing_symbols,
+        "fresh_symbols": fresh_symbols,
         "stale_symbols": stale_symbols,
         "invalid_timestamp_symbols": invalid_timestamp_symbols,
         "latest_observation": max(observed).isoformat() if observed else None,
