@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from scripts.migrate_nse_corporate_actions import _statements
+from scripts.migrate_nse_corporate_actions import _statements, CORPORATE_ACTION_MIGRATIONS
 
 
 def test_migration_statements_are_split_in_order():
@@ -22,6 +22,7 @@ def test_migration_files_are_ordered_and_cover_identity_schema():
         "005_nse_corporate_action_reconciliation.sql",
         "006_private_portfolio_workspaces.sql",
     ]
+    assert CORPORATE_ACTION_MIGRATIONS == tuple(path.name for path in files[:5])
     second = files[1].read_text(encoding="utf-8")
     assert "nse_security_master_snapshots" in second
     assert "identity_candidate_count" in second
