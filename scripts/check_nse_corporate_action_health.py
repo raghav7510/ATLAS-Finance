@@ -22,7 +22,12 @@ def main() -> int:
         max_master_age_minutes=args.max_master_age_minutes,
     )
     print(json.dumps(report, indent=2, default=str))
-    return 0 if report["ingestion_status"] == "fresh" and report["master_status"] == "fresh" else 2
+    reconciliation_ok = report["reconciliation_status"] in {"fresh", "never_run"}
+    return 0 if (
+        report["ingestion_status"] == "fresh"
+        and report["master_status"] == "fresh"
+        and reconciliation_ok
+    ) else 2
 
 
 if __name__ == "__main__":
