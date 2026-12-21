@@ -7,6 +7,13 @@ from pathlib import Path
 
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "migrations"
+CORPORATE_ACTION_MIGRATIONS = (
+    "001_nse_corporate_actions.sql",
+    "002_nse_security_master_identity.sql",
+    "003_nse_security_master_raw_payload.sql",
+    "004_nse_security_master_last_seen.sql",
+    "005_nse_corporate_action_reconciliation.sql",
+)
 
 
 def _statements(sql: str) -> list[str]:
@@ -32,7 +39,10 @@ def apply_migrations(database_url: str, migrations_dir: Path = MIGRATIONS_DIR) -
                 )
                 """
             )
-        for path in sorted(migrations_dir.glob("[0-9][0-9][0-9]_*.sql")):
+        for migration_name in CORPORATE_ACTION_MIGRATIONS:
+            path = migrations_dir / migration_name
+            if not path.is_file():
+                raise FileNotFoundError(f"Required corporate-action migration is missing: {path}")
             with connection.transaction():
                 with connection.cursor() as cursor:
                     cursor.execute(
