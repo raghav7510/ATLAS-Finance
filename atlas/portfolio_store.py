@@ -409,3 +409,28 @@ def list_research_notes(*, user_id: str, database_url: str | None = None) -> pd.
         columns="note_id, symbol, title, note_body, tags, created_at, updated_at",
         database_url=database_url,
     )
+
+def record_alert_evaluation(
+    *, user_id: str, alert_id: str, triggered: bool,
+    database_url: str | None = None,
+) -> None:
+    subject, dsn = _validate_identity(user_id, database_url)
+    try:
+        import psycopg
+    except ImportError as exc:
+        raise PortfolioStoreError("Install psycopg[binary]>=3.2,<4.") from exc
+    with psycopg.connect(dsn, connect_timeout=15) as connection:
+        with connection.cursor() as cursor:
+            _set_tenant(cursor, subject)
+            cursor.execute(
+                """
+                UPDATE atlas_user_alerts
+                SET last_evaluated_at=NOW(),
+                    last_triggered_at=CASE WHEN %s THEN NOW() ELSE last_triggered_at END,
+                    updated_at=NOW()
+                WHERE user_id=%s AND alert_id=%s AND is_enabled=TRUE
+                """,
+                (bool(triggered), subject, alert_id),
+            )
+            if cursor.rowcount != 1:
+                raise PortfolioStoreError("Alert was not found, is disabled, or is not owned by this user.")
