@@ -219,7 +219,7 @@ def persist_nse_rss_observations(
                     identity_match_method=identity.get("identity_match_method"),
                     identity_candidate_count=int(identity.get("identity_candidate_count", 0)),
                 )
-                if candidate["identity_status"] == "resolved_exact_name_series":
+                if candidate["identity_status"] in {"resolved_exact_name_series", "resolved_exact_name_unique_master"}:
                     resolved_count += 1
                 elif candidate["identity_status"] == "ambiguous_multiple_master_rows":
                     ambiguous_count += 1
