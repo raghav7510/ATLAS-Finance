@@ -127,6 +127,7 @@ def refresh_nifty500_membership(
         "constituent_snapshot_id": str(members["snapshot_id"].iloc[0]),
         "identity_policy": "Use the ISIN published in the NIFTY 500 membership file; do not infer series.",
         "publication_state": "published",
+        "effective_date_semantics": "retrieval_date; the source CSV does not expose a distinct effective date",
         "previous_snapshot_date": previous_snapshot_date,
         "membership_additions": int(changes["event"].eq("ADDED").sum()),
         "membership_removals": int(changes["event"].eq("REMOVED").sum()),
