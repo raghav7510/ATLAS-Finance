@@ -2,7 +2,8 @@
 
 Inputs must already be normalized from source documents. This module does not
 scrape undocumented endpoints or infer amounts/ratios from free-text subjects.
-Only dividend and stock-split events are compared automatically.
+Dividend, split, bonus and consolidation events are compared when both sides
+provide normalized values and exact identity/date keys.
 """
 from __future__ import annotations
 
@@ -118,7 +119,7 @@ def reconcile_corporate_action_events(
     }
 
     exchange_rows: dict[tuple[str, str, str], list[dict]] = {}
-    for index, row in exchange_events.iterrows():
+    for _, row in exchange_events.iterrows():
         isin = _normalise_isin(row["isin"])
         event_type = _normalise_event_type(row["event_type"])
         if event_type not in SUPPORTED_EVENT_TYPES:
@@ -137,7 +138,7 @@ def reconcile_corporate_action_events(
     unverified_provider_rows: list[dict] = []
     for _, row in provider_events.iterrows():
         symbol = str(row["symbol"]).strip().upper()
-        event_type = str(row["event_type"]).strip().lower()
+        event_type = _normalise_event_type(row["event_type"])
         if event_type not in SUPPORTED_EVENT_TYPES:
             continue
         date = _normalise_date(row["date"], "Provider")
