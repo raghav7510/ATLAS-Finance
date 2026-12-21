@@ -82,6 +82,15 @@ Default tolerances are ₹0.01 per share for dividends and 1e-8 for split multip
 6. Use official NSE/BSE exports or issuer notices as supplemental evidence when the rolling RSS feed omits an event, when a source record is revised, or when a candidate requires manual review. This is an exception path, not the recurring ingestion mechanism.
 7. Persist provider observations, coverage and reconciliation results in PostgreSQL; publish a diagnostic JSON artifact. Never promote an event to independently verified based solely on a provider observation.
 
+## Portfolio accounting integration
+
+- Verified official NSE events with exact ISIN identity and explicit normalized economic units are applied chronologically through the FIFO ledger before post-ex-date transactions are processed. This supports sells after a split/bonus without creating artificial negative inventory.
+- Total lot cost basis is conserved across share-count changes; average cost is recomputed from adjusted quantity.
+- Dividend entitlements are calculated separately and are not posted to cash automatically. They must be reconciled against broker-statement dividend credits to prevent double counting.
+- Events for unmapped ISINs, non-normalized descriptions, unverified identities or unsupported units are not applied.
+- A dividend and share-count action for the same ISIN/ex-date is quarantined unless the entitlement share basis is explicitly established from the source disclosure.
+- The accounting adapter currently consumes only normalized, resolved official NSE RSS candidates. BSE-derived events are not yet ingested; RSS absence does not prove that no corporate action occurred.
+
 ## Official source entry points
 
 - NSE Corporate Actions: https://www.nseindia.com/companies-listing/corporate-filings-actions
