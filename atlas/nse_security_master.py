@@ -33,6 +33,8 @@ def parse_nse_equity_security_master(
     minimum_rows: int = 1,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Parse a complete CSV response and reject malformed or suspicious snapshots."""
+    if not isinstance(minimum_rows, int) or isinstance(minimum_rows, bool) or minimum_rows < 1:
+        raise ValueError("minimum_rows must be a positive integer.")
     if not isinstance(payload, bytes) or not payload:
         raise NSESecurityMasterError("NSE security-master response is empty.")
     if len(payload) > MAX_MASTER_BYTES:
@@ -75,10 +77,8 @@ def parse_nse_equity_security_master(
         raise NSESecurityMasterError("NSE security master contains malformed ISIN values.")
     if master.duplicated(["symbol", "series"]).any():
         raise NSESecurityMasterError("NSE security master contains duplicate symbol/series keys.")
-    if master["isin"].duplicated().any():
-        # A security master can legitimately contain multiple series for one ISIN;
-        # preserve these rows for resolver ambiguity checks instead of rejecting them.
-        pass
+    # Duplicate ISINs across distinct series are retained; identity resolution
+    # still requires exact company name plus series and quarantines ambiguity.
     stamp = retrieved_at or datetime.now(timezone.utc).isoformat()
     parsed_stamp = pd.Timestamp(stamp)
     if parsed_stamp.tzinfo is None:
@@ -115,14 +115,14 @@ def fetch_nse_equity_security_master(
         response = client.get(
             source_url,
             headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-            "Accept": "application/rss+xml, application/xml, text/xml, text/csv, */*;q=0.8",
-            "Accept-Language": "en-US,en;q=0.9",
-            "Referer": "https://www.nseindia.com/",
-            "Origin": "https://www.nseindia.com",
-            "Cache-Control": "no-cache",
-            "Pragma": "no-cache",
-        },
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Accept": "application/rss+xml, application/xml, text/xml, text/csv, */*;q=0.8",
+                "Accept-Language": "en-US,en;q=0.9",
+                "Referer": "https://www.nseindia.com/",
+                "Origin": "https://www.nseindia.com",
+                "Cache-Control": "no-cache",
+                "Pragma": "no-cache",
+            },
             timeout=timeout,
         )
         response.raise_for_status()
