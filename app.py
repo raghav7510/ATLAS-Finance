@@ -39,7 +39,7 @@ st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_
 for _secret_name in ("ATLAS_APP_DATABASE_URL", "ATLAS_CORPORATE_ACTIONS_DATABASE_URL"):
     _secret_value = get_setting(_secret_name)
     if _secret_value:
-        os.environ.setdefault(_secret_name, str(_secret_value))
+        os.environ[_secret_name] = str(_secret_value)
 
 AUTH_REQUIRED = authentication_required()
 AUTHENTICATED_USER_ID = None
@@ -56,6 +56,10 @@ if AUTH_REQUIRED:
         if st.button("Sign in securely", type="primary"):
             st.login()
         st.stop()
+
+if AUTH_REQUIRED and AUTHENTICATED_USER_ID:
+    st.sidebar.caption("Authenticated private workspace")
+    st.sidebar.button("Sign out", on_click=st.logout, key="atlas_sign_out")
 
 st.markdown("""
 <style>
