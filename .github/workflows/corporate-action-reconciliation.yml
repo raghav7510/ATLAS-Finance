@@ -46,16 +46,16 @@ jobs:
 
       - name: Require durable database configuration
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.ATLAS_DEV_DATABASE_URL }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
-            echo "::error::Repository secret DATABASE_URL is missing."
+            echo "::error::Repository secret ATLAS_DEV_DATABASE_URL is missing."
             exit 1
           fi
 
       - name: Reconcile NSE actions against Yahoo Finance
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.ATLAS_DEV_DATABASE_URL }}
           LOOKBACK_DAYS: ${{ inputs.lookback_days || '365' }}
           PERIOD: ${{ inputs.period || '5y' }}
         run: |
