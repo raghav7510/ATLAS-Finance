@@ -21,7 +21,7 @@ This register distinguishes the source of a dataset from the software connector 
 2. Yahoo Finance values must never be labelled exchange-authorised live prices.
 3. Missing provider observations remain missing; they are not zero-filled.
 4. Adjusted close is required for historical total-return analysis. Raw close is used for current mark-to-market valuation.
-5. Corporate-action identity uses exact normalized issuer name plus series against a versioned NSE security-master snapshot. Ambiguous and unmatched rows are quarantined.
+5. Corporate-action identity uses exact normalized issuer name plus series where supplied by NSE RSS; if series is absent, exact issuer-name resolution is allowed only when it maps to one valid instrument in the versioned NSE security-master snapshot. Ambiguous and unmatched rows are quarantined.
 6. Corporate-action economics are normalized only when explicit source wording supports the value or ratio.
 7. RSS is discovery, not completeness. Provider-only and exchange-only events must remain visible during reconciliation.
 8. No undocumented private endpoint, proprietary scrape or credential is part of the approved source contract.
