@@ -68,3 +68,18 @@ def test_missing_master_schema_fails_closed():
     import pytest
     with pytest.raises(ValueError, match="missing required fields"):
         resolve_nse_rss_identity([], pd.DataFrame({"symbol": ["ALPHA"]}))
+
+
+def test_null_values_in_security_master_are_skipped_not_crashing():
+    rows = [
+        {"company_name": "Alpha Industries Limited", "symbol": "ALPHA",
+         "series": "EQ", "isin": "INE000A01011"},
+        {"company_name": pd.NA, "symbol": pd.NA,
+         "series": pd.NA, "isin": pd.NA},
+    ]
+    result = resolve_nse_rss_identity(
+        [{"company_name": "Alpha Industries Limited", "source_fields": {"series": "EQ"}}],
+        master(rows),
+    )[0]
+    assert result["identity_status"] == "resolved_exact_name_series"
+    assert result["isin"] == "INE000A01011"
