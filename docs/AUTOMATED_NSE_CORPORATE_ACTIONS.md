@@ -34,7 +34,7 @@ Schema changes are versioned under `migrations/`; ingestion no longer creates or
 python -m scripts.migrate_nse_corporate_actions
 ```
 
-The runner applies ordered SQL files transactionally and records each completed migration in `atlas_schema_migrations`. The exact RSS XML and security-master CSV bytes are retained in PostgreSQL, alongside their SHA-256 hashes. Run it against the intended environment explicitly. The development branch has been migrated and verified; production migration is a separate release operation and must be completed before enabling the scheduled production workflow.
+The runner applies ordered SQL files transactionally and records each completed migration in `atlas_schema_migrations`. The exact RSS XML and security-master CSV bytes are retained in PostgreSQL, alongside their SHA-256 hashes. Run it against the intended environment explicitly. As of the latest database audit, the `atlas-finance-dev` branch has migrations 001–003 only; migrations 004–005 remain pending, so ingestion and reconciliation must not be treated as operational there until both are applied and verified. The default `production` branch currently has no Atlas application schema. Production migration is a separate release operation and must be completed before enabling scheduled production workflows.
 
 ## Tables
 
