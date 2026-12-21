@@ -18,6 +18,8 @@ def test_private_workspace_migration_creates_all_required_persistence_surfaces()
     ):
         assert f"CREATE TABLE IF NOT EXISTS {table}" in sql
         assert f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY" in sql
+        assert f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY" in sql
+        assert f"CREATE POLICY {table}_tenant_isolation" in sql
     assert "current_setting('atlas.user_id', true)" in sql
     assert "FORCE ROW LEVEL SECURITY" in sql
 
