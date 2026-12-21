@@ -29,7 +29,7 @@ The application is deployed through **Streamlit Community Cloud** from the repos
 - Technical scanner output requires at least 200 valid daily observations per instrument; unavailable symbols are excluded and reported. Scanner rules are discovery filters, not recommendations or a backtested strategy.
 - Ledger accounting uses FIFO. Buy fees/taxes are capitalised into lot cost; sell fees/taxes reduce proceeds. Dividends are retained as ledger cash.
 - XIRR uses dated external deposits/withdrawals and terminal portfolio value. It is not shown if valuation coverage or cash-flow inputs are incomplete.
-- Time-weighted return, tax-lot methods other than FIFO, corporate-action processing, broker reconciliation and performance attribution remain unfinished.
+- Time-weighted return, tax-lot methods other than FIFO, corporate-action adjustment of portfolio lots/prices, broker reconciliation and performance attribution remain unfinished. A separate NSE corporate-actions discovery pipeline now persists official RSS observations and versioned security-master snapshots with strict identity resolution; it is not yet connected to portfolio accounting or provider-price adjustment.
 - Historical portfolio risk calculated from current weights is a proxy, not transaction-based account performance.
 - Missing prices and financial inputs are not replaced with fabricated values.
 
