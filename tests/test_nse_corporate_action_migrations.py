@@ -20,6 +20,7 @@ def test_migration_files_are_ordered_and_cover_identity_schema():
         "003_nse_security_master_raw_payload.sql",
         "004_nse_security_master_last_seen.sql",
         "005_nse_corporate_action_reconciliation.sql",
+        "006_private_portfolio_workspaces.sql",
     ]
     second = files[1].read_text(encoding="utf-8")
     assert "nse_security_master_snapshots" in second
