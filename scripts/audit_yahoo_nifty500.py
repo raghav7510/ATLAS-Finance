@@ -23,7 +23,7 @@ def audit_exit_code(summary, *, minimum_coverage_pct=90.0, minimum_session_fresh
     ):
         if not 0 <= float(value) <= 100:
             raise ValueError(f"{name} must be between 0 and 100.")
-    if summary.get("snapshot_freshness") != "fresh":
+    if summary.get("snapshot_freshness") not in {"current", "fresh"}:
         return 2
     if float(summary.get("resolved_coverage_pct") or 0) < float(minimum_coverage_pct):
         return 2
