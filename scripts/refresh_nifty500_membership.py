@@ -150,7 +150,7 @@ def refresh_nifty500_membership(
     }
     _atomic_write(snapshot_path, members.to_csv(index=False))
     _atomic_write(manifest_path, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
-    _atomic_write(report_path, "symbol,match_status,match_method\n")
+    _atomic_write(report_path, members[["symbol", "isin", "match_status", "match_method"]].to_csv(index=False))
     _atomic_write(changes_path, changes.to_csv(index=False))
     return {"snapshot": snapshot_path, "manifest": manifest_path, "report": report_path, "changes": changes_path}
 
