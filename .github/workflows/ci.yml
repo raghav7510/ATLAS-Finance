@@ -58,7 +58,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Compile all Python modules
-        run: python -m compileall -q app.py atlas tests
+        run: python -m compileall -q app.py atlas scripts tests
 
   database-integration:
     name: PostgreSQL migration and persistence integration
