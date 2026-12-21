@@ -82,15 +82,6 @@ def nse_session_freshness(
     observed_day = observed.date()
     latest_session = latest_completed_nse_session(evaluated)
 
-    if latest_session is None or not calendar_supported(observed_day):
-        return {
-            "status": "unknown",
-            "session_lag": None,
-            "last_completed_session": latest_session.isoformat() if latest_session else None,
-            "calendar_year": evaluated.year,
-            "calendar_status": "unsupported_year",
-        }
-
     if observed_day in NSE_SPECIAL_SESSION_DATES:
         return {
             "status": "unknown",
@@ -98,6 +89,15 @@ def nse_session_freshness(
             "last_completed_session": latest_session.isoformat() if latest_session else None,
             "calendar_year": evaluated.year,
             "calendar_status": "special_session_hours_unverified",
+        }
+
+    if latest_session is None or not calendar_supported(observed_day):
+        return {
+            "status": "unknown",
+            "session_lag": None,
+            "last_completed_session": latest_session.isoformat() if latest_session else None,
+            "calendar_year": evaluated.year,
+            "calendar_status": "unsupported_year",
         }
 
     if observed_day > evaluated.date():
