@@ -55,10 +55,13 @@ def get_nse_corporate_action_health(
     database_url: str | None = None,
     *,
     max_ingestion_age_minutes: int = 60,
+    max_master_age_minutes: int = 60,
 ) -> dict[str, Any]:
     """Return freshness and identity-quality metrics without changing the database."""
     if not isinstance(max_ingestion_age_minutes, int) or max_ingestion_age_minutes <= 0:
         raise ValueError("max_ingestion_age_minutes must be a positive integer.")
+    if not isinstance(max_master_age_minutes, int) or max_master_age_minutes <= 0:
+        raise ValueError("max_master_age_minutes must be a positive integer.")
     dsn = database_url or os.environ.get("DATABASE_URL")
     if not dsn:
         raise RuntimeError("DATABASE_URL is required.")
@@ -76,7 +79,8 @@ def get_nse_corporate_action_health(
             columns = [column.name for column in cursor.description]
     data = dict(zip(columns, row, strict=True))
     return derive_nse_corporate_action_health(
-        data, max_ingestion_age_minutes=max_ingestion_age_minutes
+        data, max_ingestion_age_minutes=max_ingestion_age_minutes,
+        max_master_age_minutes=max_master_age_minutes,
     )
 
 
@@ -84,11 +88,14 @@ def derive_nse_corporate_action_health(
     data: dict[str, Any],
     *,
     max_ingestion_age_minutes: int = 60,
+    max_master_age_minutes: int = 60,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Derive health labels from one database snapshot; exposed for unit testing."""
     if not isinstance(max_ingestion_age_minutes, int) or max_ingestion_age_minutes <= 0:
         raise ValueError("max_ingestion_age_minutes must be a positive integer.")
+    if not isinstance(max_master_age_minutes, int) or max_master_age_minutes <= 0:
+        raise ValueError("max_master_age_minutes must be a positive integer.")
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware.")
@@ -115,6 +122,11 @@ def derive_nse_corporate_action_health(
         ingestion_status=(
             "never_run" if ingestion_age is None
             else "fresh" if ingestion_age <= max_ingestion_age_minutes
+            else "stale"
+        ),
+        master_status=(
+            "never_seen" if master_age is None
+            else "fresh" if master_age <= max_master_age_minutes
             else "stale"
         ),
         identity_status=(
