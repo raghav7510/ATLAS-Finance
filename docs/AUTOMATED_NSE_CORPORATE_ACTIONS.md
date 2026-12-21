@@ -21,7 +21,7 @@ The job:
 
 Create a managed PostgreSQL database and add its connection string as the repository Actions secret:
 
-- Secret name: `DATABASE_URL`
+- Secret name: `ATLAS_DEV_DATABASE_URL`
 - Value: PostgreSQL connection URI with TLS enabled, for example the provider's pooled or direct connection string with `sslmode=require`.
 
 Do not commit credentials or put them in workflow YAML. The workflow deliberately fails closed if the secret is absent; it does not report success when observations were not durably stored.
