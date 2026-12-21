@@ -1,6 +1,8 @@
 from __future__ import annotations
 from datetime import datetime, timezone
 from html import escape as html_escape
+import hashlib
+import os
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -19,9 +21,27 @@ from atlas.sector_screening import applicable_metrics
 from atlas.financial_sector import calculate_bank_metrics, calculate_nbfc_metrics, filter_banks, filter_nbfcs, FinancialSectorError
 from atlas.operating_metrics import normalise_operating_metrics, latest_observations, comparable_observations, OperatingMetricError
 from atlas.ledger import LedgerError, portfolio_valuation, process_ledger, xirr
+from atlas.auth import authentication_required, authenticated_subject
+from atlas.portfolio_store import PortfolioStoreError, persist_ledger_import
 from atlas.scanner import scan_technical_universe
 
 st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
+
+AUTH_REQUIRED = authentication_required()
+AUTHENTICATED_USER_ID = None
+if AUTH_REQUIRED:
+    try:
+        _atlas_user = st.user
+        AUTHENTICATED_USER_ID = authenticated_subject(_atlas_user)
+    except Exception as exc:
+        st.error(f"Authentication is required but the OIDC configuration is invalid: {exc}")
+        st.stop()
+    if AUTHENTICATED_USER_ID is None:
+        st.title("ATLAS Finance — private workspace")
+        st.write("Sign in to access private portfolios, saved research and personal alerts.")
+        if st.button("Sign in securely", type="primary"):
+            st.login()
+        st.stop()
 
 st.markdown("""
 <style>
@@ -1212,6 +1232,34 @@ elif page=="Portfolio Review":
         try:
             ledger_frame=pd.read_csv(ledger_upload)
             ledger_result=process_ledger(ledger_frame)
+            if AUTHENTICATED_USER_ID:
+                persist_col1, persist_col2, persist_col3 = st.columns([1, 1, 1.2])
+                with persist_col1:
+                    persist_account = st.text_input("Private account name", value="Primary portfolio", key="atlas_persist_account")
+                with persist_col2:
+                    persist_broker = st.text_input("Broker", value="Broker statement", key="atlas_persist_broker")
+                with persist_col3:
+                    st.caption("Imports are tenant-isolated. Exact repeated rows are flagged for review, not silently double-counted.")
+                if st.button("Save ledger to private workspace", type="primary", key="atlas_save_ledger"):
+                    try:
+                        _digest = hashlib.sha256(ledger_upload.getvalue()).hexdigest()
+                        _saved = persist_ledger_import(
+                            ledger_frame,
+                            user_id=AUTHENTICATED_USER_ID,
+                            account_name=persist_account,
+                            broker_name=persist_broker,
+                            file_sha256=_digest,
+                        )
+                        st.success(
+                            f"Ledger {_saved['status']}: {_saved['accepted_count']} accepted, "
+                            f"{_saved['review_count']} rows require duplicate review."
+                        )
+                    except Exception as exc:
+                        st.error(f"Private ledger persistence unavailable: {exc}")
+            elif AUTH_REQUIRED:
+                st.error("A signed-in identity is required to save a private portfolio.")
+            else:
+                st.caption("This session is not authenticated. Enable ATLAS_REQUIRE_AUTH and configure Streamlit OIDC to save private portfolio data.")
             l1,l2,l3,l4=st.columns(4)
             with l1: metric("REALISED P&L",money(ledger_result.realised_pnl),"FIFO, net of sell charges")
             with l2: metric("DIVIDEND INCOME",money(ledger_result.dividend_income),"Retained as ledger cash")
