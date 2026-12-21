@@ -25,6 +25,7 @@ def main() -> int:
         http_metadata,
         security_master=security_master,
         security_master_metadata=master_metadata,
+        security_master_raw_payload=master_payload,
         database_url=os.environ.get("DATABASE_URL"),
     )
 
