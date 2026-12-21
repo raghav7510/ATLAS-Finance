@@ -32,12 +32,12 @@ Schema changes are versioned under `migrations/`; ingestion no longer creates or
 python -m scripts.migrate_nse_corporate_actions
 ```
 
-The runner applies ordered SQL files transactionally and records each completed migration in `atlas_schema_migrations`. Run it against the intended environment explicitly. The development branch has been migrated and verified; production migration is a separate release operation and must be completed before enabling the scheduled production workflow.
+The runner applies ordered SQL files transactionally and records each completed migration in `atlas_schema_migrations`. The exact RSS XML and security-master CSV bytes are retained in PostgreSQL, alongside their SHA-256 hashes. Run it against the intended environment explicitly. The development branch has been migrated and verified; production migration is a separate release operation and must be completed before enabling the scheduled production workflow.
 
 ## Tables
 
 - `nse_corporate_action_ingestion_runs`: one record per unique RSS payload/retrieval and security-master version, including raw XML bytes and HTTP/channel metadata.
-- `nse_security_master_snapshots`: immutable metadata for each distinct official master payload, keyed by SHA-256.
+- `nse_security_master_snapshots`: immutable metadata and exact raw CSV bytes for each distinct official master payload, keyed by SHA-256.
 - `nse_security_master_instruments`: validated symbol, series, company name and ISIN rows scoped to the exact snapshot hash.
 - `nse_corporate_action_observations`: deduplicated RSS items, raw descriptions, extracted source fields, date parsing status, first/last seen timestamps and repeat count.
 - `nse_corporate_action_event_candidates`: conservative event classification, numeric terms only where explicit, original purpose text, normalization rule, resolved identity fields and the master snapshot hash used.
