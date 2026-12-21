@@ -1,7 +1,7 @@
 """Coverage and freshness diagnostics for market quote tables."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 import math
 
 import pandas as pd
@@ -19,10 +19,9 @@ def quote_coverage_summary(
 ) -> dict:
     """Measure quote availability and freshness against an explicit universe.
 
-    A quote is available only when Price is finite and positive. A quote is
-    fresh when its provider timestamp is parseable, not in the future, and no
-    older than max_age_days. This is a calendar-age diagnostic, not a market
-    session or exchange-freshness guarantee.
+    Availability requires a finite positive price. Freshness additionally
+    requires a parseable provider timestamp no older than max_age_days and
+    not later than the evaluation timestamp. Age is calendar-based.
     """
     if not isinstance(max_age_days, int) or isinstance(max_age_days, bool) or max_age_days < 0:
         raise ValueError("max_age_days must be a non-negative integer.")
@@ -48,14 +47,14 @@ def quote_coverage_summary(
             "expected": 0, "available": 0, "missing": 0, "fresh": 0,
             "stale": 0, "invalid_timestamp": 0, "coverage_pct": 0.0,
             "missing_symbols": [], "stale_symbols": [],
-            "latest_observation": None,
+            "invalid_timestamp_symbols": [], "latest_observation": None,
         }
 
     now = pd.Timestamp(as_of) if as_of is not None else pd.Timestamp.now(tz="UTC")
     now = now.tz_localize("UTC") if now.tzinfo is None else now.tz_convert("UTC")
     indexed = quotes.copy()
     indexed["Instrument"] = indexed["Instrument"].astype("string").str.strip().str.upper()
-    indexed = indexed.drop_duplicates("Instrument", keep="last").set_index("Instrument")
+    indexed = indexed.dropna(subset=["Instrument"]).drop_duplicates("Instrument", keep="last").set_index("Instrument")
 
     available_symbols: list[str] = []
     fresh_symbols: list[str] = []
