@@ -61,7 +61,7 @@ def test_bonus_ratio_is_not_misclassified_as_stock_split():
 def test_unresolved_and_ambiguous_identities_go_to_review():
     source = pd.DataFrame([
         {"SYMBOL": "UNKNOWN", "SERIES": "EQ", "PURPOSE": "Dividend - Rs 2 Per Share", "EX-DATE": "10-Jul-2026"},
-        {"SYMBOL": "ALPHA", "SERIES": "BE", "PURPOSE": "Dividend - Rs 2 Per Share", "EX-DATE": "10-Jul-2026"},
+        {"SYMBOL": "ALPHA", "SERIES": "EQ", "PURPOSE": "Dividend - Rs 2 Per Share", "EX-DATE": "10-Jul-2026"},
     ])
     snapshot = pd.concat([
         universe(),
