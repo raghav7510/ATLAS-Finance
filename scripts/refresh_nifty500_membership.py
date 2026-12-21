@@ -18,7 +18,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from atlas.universe import normalise_constituent_snapshot
+from atlas.universe import compare_membership_snapshots, normalise_constituent_snapshot
 
 SOURCE_URL = "https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv"
 SOURCE_NAME = "Nifty Indices published NIFTY 500 constituent file"
@@ -96,6 +96,25 @@ def refresh_nifty500_membership(
     snapshot_path = root / f"nifty500_instruments_{stamp}.csv"
     manifest_path = root / f"nifty500_manifest_{stamp}.json"
     report_path = root / f"nifty500_reconciliation_{stamp}.csv"
+    changes_path = root / f"nifty500_membership_changes_{stamp}.csv"
+    previous_files = []
+    for candidate in root.glob("nifty500_instruments_*.csv"):
+        try:
+            previous_date = pd.to_datetime(candidate.stem.removeprefix("nifty500_instruments_"), format="%Y%m%d").date()
+        except (ValueError, TypeError):
+            continue
+        if previous_date > pd.Timestamp(date_value).date():
+            raise ValueError("Refusing to replace the latest membership with an older snapshot date.")
+        if previous_date < pd.Timestamp(date_value).date():
+            previous_files.append((previous_date, candidate))
+    if previous_files:
+        previous_date, previous_path = max(previous_files, key=lambda item: item[0])
+        previous = pd.read_csv(previous_path, dtype={"symbol": "string", "isin": "string"})
+        changes = compare_membership_snapshots(previous, members)
+        previous_snapshot_date = previous_date.isoformat()
+    else:
+        changes = pd.DataFrame(columns=["symbol", "event", "effective_date"])
+        previous_snapshot_date = None
     manifest = {
         "index_code": "NIFTY500",
         "snapshot_date": str(pd.Timestamp(date_value).date()),
@@ -108,11 +127,15 @@ def refresh_nifty500_membership(
         "constituent_snapshot_id": str(members["snapshot_id"].iloc[0]),
         "identity_policy": "Use the ISIN published in the NIFTY 500 membership file; do not infer series.",
         "publication_state": "published",
+        "previous_snapshot_date": previous_snapshot_date,
+        "membership_additions": int(changes["event"].eq("ADDED").sum()),
+        "membership_removals": int(changes["event"].eq("REMOVED").sum()),
     }
     _atomic_write(snapshot_path, members.to_csv(index=False))
     _atomic_write(manifest_path, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     _atomic_write(report_path, "symbol,match_status,match_method\n")
-    return {"snapshot": snapshot_path, "manifest": manifest_path, "report": report_path}
+    _atomic_write(changes_path, changes.to_csv(index=False))
+    return {"snapshot": snapshot_path, "manifest": manifest_path, "report": report_path, "changes": changes_path}
 
 
 def main() -> int:
