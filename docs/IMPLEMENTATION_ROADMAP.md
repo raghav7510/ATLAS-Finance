@@ -479,13 +479,19 @@ Only after these pass should fundamentals, ledger accounting and the full portfo
 
 ## 8. Current known release limitations
 
-- The current repository is not a complete NIFTY 500 research platform.
-- The current market universe is NIFTY 50.
-- Current quotes use yfinance; they are not an exchange-authorised live feed.
-- Fundamentals, valuation, peer research and company-event ingestion are not yet implemented as production services.
-- Portfolio history is a current-weight proxy and not transaction-based account performance.
-- No persistent user database or authentication exists.
-- Streamlit Community Cloud runtime must be checked independently from GitHub Actions.
+- NIFTY 500 is backed by a dated 21 December 2026 membership snapshot. Historical membership, symbol/ISIN changes and automated reproducible membership refresh are not yet complete.
+- Yahoo Finance remains a third-party delayed/EOD or indicative intraday source. It is not an exchange-authorised live feed, and redistribution/commercial rights for a public multi-user product are not established.
+- The app has a provider-neutral OHLCV contract and quote-coverage diagnostics, but no licensed production market-data adapter.
+- Fundamental statements and ratios are available through a bounded Yahoo Finance workflow; company filing verification, full peer/valuation coverage and cross-sector numerical parity are incomplete.
+- The NSE corporate-actions workflow is a rolling RSS discovery feed, not a complete historical event master. A live development run was verified, but official notice retrieval, independent source reconciliation ingestion, provider-event reconciliation in the pipeline and portfolio price/lot adjustments are not integrated.
+- The deterministic reconciliation engine supports dividends, splits, bonuses and consolidations, but the engine is not yet connected to a durable provider-event feed. Source-only events must remain visible.
+- Portfolio Review has a CSV transaction-ledger foundation with FIFO lots and XIRR, but no persistent account database, broker reconciliation, true time-weighted return, benchmark attribution, complete tax-lot handling or corporate-action-adjusted accounting.
+- Market scanners are rule-based and on-demand. Full historical reproducibility, walk-forward evaluation, costs/slippage and saved scans are incomplete.
+- Watchlists, saved research, alerts, persistent workspaces and user authentication are not implemented. Session state is not a substitute for durable private user storage.
+- NSE session-calendar coverage is currently bounded by the published calendar snapshot. Unsupported years (including 2027 until a verified calendar is added) must remain explicitly unknown rather than guessed.
+- The corporate-actions Neon development branch is migrated and verified. Production database migration, production secret routing and production workflow activation are separate release operations and have not been performed.
+- GitHub Actions verifies regression tests, PostgreSQL integration, compilation and Streamlit startup. Streamlit Community Cloud deployment, browser behaviour and the hosted application still require independent verification.
+- Privacy, retention/deletion, backup/recovery, security, accessibility, licensing and legal reviews remain production gates.
 
 ## 9. Definition of done
 
