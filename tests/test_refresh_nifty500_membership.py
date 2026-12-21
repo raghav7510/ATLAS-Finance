@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from scripts.refresh_nifty500_membership import refresh_nifty500_membership
+from atlas.universe import normalise_constituent_snapshot
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
 
 
@@ -94,3 +95,34 @@ def test_refresh_rejects_html_and_non_https_sources(tmp_path):
             output_dir=tmp_path,
             session=HtmlSession(),
         )
+
+def test_refresh_records_membership_additions_and_removals(tmp_path):
+    previous_raw = pd.read_csv(__import__("io").BytesIO(csv_payload()), dtype="string")
+    previous = normalise_constituent_snapshot(
+        previous_raw, snapshot_date="2026-12-21",
+        source_url="https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv",
+        retrieved_at="2026-12-21T10:00:00+00:00",
+    )
+    previous["instrument_id"] = "NSE:" + previous["isin"].astype(str)
+    previous["match_method"] = "published_index_isin"
+    previous["match_status"] = "matched"
+    previous.to_csv(tmp_path / "nifty500_instruments_20261221.csv", index=False)
+
+    current_raw = previous_raw.copy()
+    current_raw.loc[499, "Company Name"] = "New Member Limited"
+    current_raw.loc[499, "Symbol"] = "NEW499"
+    current_raw.loc[499, "ISIN Code"] = "INE999A01011"
+    result = refresh_nifty500_membership(
+        output_dir=tmp_path,
+        snapshot_date="2026-12-22",
+        session=FakeSession(current_raw.to_csv(index=False).encode()),
+    )
+    changes = pd.read_csv(result["changes"])
+    assert len(changes) == 2
+    assert set(zip(changes["symbol"], changes["event"])) == {
+        ("CO499", "REMOVED"), ("NEW499", "ADDED")
+    }
+    manifest = json.loads(result["manifest"].read_text())
+    assert manifest["previous_snapshot_date"] == "2026-12-21"
+    assert manifest["membership_additions"] == 1
+    assert manifest["membership_removals"] == 1
