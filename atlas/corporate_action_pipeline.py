@@ -62,9 +62,39 @@ def load_persisted_nse_corporate_action_events(
     return pd.DataFrame(rows, columns=EXCHANGE_EVENT_COLUMNS)
 
 
+def load_latest_nse_symbol_isin_map(database_url: str | None = None) -> dict[str, str]:
+    """Load unambiguous current symbol-to-ISIN mappings from the latest master snapshot."""
+    dsn = database_url or os.environ.get("DATABASE_URL")
+    if not dsn:
+        raise RuntimeError("DATABASE_URL is required.")
+    try:
+        import psycopg
+    except ImportError as exc:
+        raise RuntimeError("Install psycopg[binary]>=3.2,<4 to load the security master.") from exc
+
+    query = """
+        SELECT instrument.symbol, MIN(instrument.isin) AS isin
+        FROM nse_security_master_instruments AS instrument
+        JOIN (
+            SELECT payload_sha256
+            FROM nse_security_master_snapshots
+            ORDER BY last_seen_at DESC
+            LIMIT 1
+        ) AS latest
+          ON latest.payload_sha256 = instrument.payload_sha256
+        GROUP BY instrument.symbol
+        HAVING COUNT(DISTINCT instrument.isin) = 1
+        ORDER BY instrument.symbol
+    """
+    with psycopg.connect(dsn, connect_timeout=15) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(query)
+            return {str(symbol): str(isin) for symbol, isin in cursor.fetchall()}
+
+
 def reconcile_persisted_nse_corporate_actions(
     provider_events: pd.DataFrame,
-    symbol_to_isin: Mapping[str, str],
+    symbol_to_isin: Mapping[str, str] | None = None,
     database_url: str | None = None,
     *,
     dividend_tolerance: float = 0.01,
@@ -76,10 +106,11 @@ def reconcile_persisted_nse_corporate_actions(
     exchange_events = load_persisted_nse_corporate_action_events(
         database_url, start_date=start_date, end_date=end_date
     )
+    mapping = symbol_to_isin if symbol_to_isin is not None else load_latest_nse_symbol_isin_map(database_url)
     return reconcile_corporate_action_events(
         exchange_events,
         provider_events,
-        symbol_to_isin,
+        mapping,
         dividend_tolerance=dividend_tolerance,
         split_tolerance=split_tolerance,
     )
