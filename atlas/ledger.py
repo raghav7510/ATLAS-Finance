@@ -15,6 +15,8 @@ from typing import Mapping
 import numpy as np
 import pandas as pd
 
+from atlas.corporate_action_accounting import apply_verified_corporate_actions
+
 
 LEDGER_COLUMNS = {
     "date", "action", "symbol", "quantity", "price", "fees", "taxes", "amount"
@@ -37,6 +39,8 @@ class LedgerResult:
     minimum_cash_date: pd.Timestamp | None
     external_flows: pd.DataFrame
     open_lots: pd.DataFrame
+    dividend_entitlements: pd.DataFrame
+    applied_corporate_action_ids: list[str]
 
 
 def normalise_ledger(frame: pd.DataFrame) -> pd.DataFrame:
@@ -91,6 +95,8 @@ def process_ledger(
     frame: pd.DataFrame,
     *,
     symbol_to_isin: Mapping[str, str] | None = None,
+    corporate_actions: pd.DataFrame | None = None,
+    as_of: str | date | pd.Timestamp | None = None,
 ) -> LedgerResult:
     """Process chronologically using FIFO lots and return reconciled positions."""
     x = normalise_ledger(frame)
@@ -108,8 +114,62 @@ def process_ledger(
         for symbol, isin in (symbol_to_isin or {}).items()
         if str(symbol).strip() and str(isin).strip()
     }
+    cutoff = pd.Timestamp(as_of).date() if as_of is not None else pd.Timestamp.now(tz="Asia/Kolkata").date()
+    action_frame = (
+        corporate_actions.copy()
+        if isinstance(corporate_actions, pd.DataFrame)
+        else pd.DataFrame()
+    )
+    dividend_entitlements = []
+    applied_action_ids: list[str] = []
+    if not action_frame.empty:
+        empty_lots = pd.DataFrame(columns=[
+            "lot_id", "isin", "symbol", "acquired_at", "quantity", "cost_basis"
+        ])
+        # Validate every event once before touching the transaction stream.
+        apply_verified_corporate_actions(empty_lots, action_frame, as_of=cutoff)
+        action_frame["ex_date"] = pd.to_datetime(action_frame["ex_date"], errors="coerce").dt.date
+        priorities = {"dividend": 0, "stock_split": 1, "bonus_issue": 2, "share_consolidation": 3}
+        action_frame["_priority"] = action_frame["event_type"].astype(str).str.lower().map(priorities)
+        action_frame = action_frame.sort_values(["ex_date", "_priority", "event_id"], kind="stable")
+    action_index = 0
+
+    def apply_due_actions(through_date):
+        nonlocal action_index
+        while action_index < len(action_frame):
+            event = action_frame.iloc[action_index]
+            if event["ex_date"] > through_date:
+                break
+            lot_rows = []
+            for lot_symbol, symbol_lots in lots.items():
+                lot_isin = identity_map.get(lot_symbol)
+                if not lot_isin:
+                    continue
+                for lot in symbol_lots:
+                    if lot[0] > 1e-9:
+                        lot_rows.append({
+                            "lot_id": lot[3], "isin": lot_isin, "symbol": lot_symbol,
+                            "acquired_at": lot[2], "quantity": lot[0], "cost_basis": lot[1],
+                        })
+            if lot_rows:
+                adjusted = apply_verified_corporate_actions(
+                    pd.DataFrame(lot_rows),
+                    pd.DataFrame([event.drop(labels=["_priority"]).to_dict()]),
+                    as_of=event["ex_date"],
+                )
+                adjusted_lots = adjusted["lots"].set_index("lot_id")
+                for lot_symbol, symbol_lots in lots.items():
+                    for lot in symbol_lots:
+                        if lot[3] in adjusted_lots.index:
+                            lot[0] = float(adjusted_lots.loc[lot[3], "quantity"])
+                dividend_entitlements.extend(
+                    adjusted["dividend_entitlements"].to_dict("records")
+                )
+                applied_action_ids.extend(adjusted["applied_event_ids"])
+            action_index += 1
 
     for row in x.itertuples(index=False):
+        apply_due_actions(pd.Timestamp(row.date).date())
         action = row.action
         symbol = row.symbol
         if action == "DEPOSIT":
@@ -164,6 +224,7 @@ def process_ledger(
             minimum_cash = cash
             minimum_cash_date = pd.Timestamp(row.date)
 
+    apply_due_actions(cutoff)
     positions = []
     open_lots = []
     for symbol, symbol_lots in sorted(lots.items()):
@@ -197,6 +258,8 @@ def process_ledger(
         open_lots=pd.DataFrame(open_lots, columns=[
             "lot_id", "isin", "symbol", "acquired_at", "quantity", "cost_basis"
         ]),
+        dividend_entitlements=pd.DataFrame(dividend_entitlements),
+        applied_corporate_action_ids=list(dict.fromkeys(applied_action_ids)),
     )
 
 
