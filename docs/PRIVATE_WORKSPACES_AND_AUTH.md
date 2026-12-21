@@ -23,11 +23,16 @@ client_secret = "YOUR-OIDC-CLIENT-SECRET"
 server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
 ```
 
-Configure deployment environment variables:
+Add these top-level values to Streamlit Community Cloud Secrets (or equivalent deployment environment variables):
 
-- `ATLAS_REQUIRE_AUTH=true`
+```toml
+ATLAS_REQUIRE_AUTH = true
+ATLAS_APP_DATABASE_URL = "postgresql://APP_ROLE:...@HOST/DB?sslmode=require"
+```
+
 - `ATLAS_APP_DATABASE_URL`: PostgreSQL URL for a dedicated application role.
-- `ATLAS_DEV_DATABASE_URL`: reserved for automated development ingestion/reconciliation workflows; do not reuse it as the user-facing application credential.
+- `ATLAS_CORPORATE_ACTIONS_DATABASE_URL`: optional read-only connection for the shared NSE corporate-action event store; if omitted, the app database URL is used.
+- `ATLAS_DEV_DATABASE_URL`: GitHub Actions repository secret reserved for automated development ingestion/reconciliation; do not reuse it as the user-facing application credential.
 
 The application role must not have `BYPASSRLS`. Grant only the required table privileges. The schema migration must be applied before enabling the private persistence controls.
 
