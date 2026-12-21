@@ -42,7 +42,7 @@ def _parse_source_datetime(value: str) -> dict:
     return result
 
 def _parse_title(title: str) -> dict:
-    match = re.match(r"^(?P<company>.+?)\\s+-\\s+Ex-Date:\\s*(?P<date>\\d{2}-[A-Za-z]{3}-\\d{4})\\s*$", title)
+    match = re.match(r"^(?P<company>.+?)\s+-\s+Ex-Date:\s*(?P<date>\d{2}-[A-Za-z]{3}-\d{4})\s*$", title)
     if not match:
         return {"company_name": None, "ex_date": None, "title_parse_status": "unparsed"}
     try:
