@@ -31,7 +31,7 @@ def csv_payload(count=500):
             "Industry": "Industrials",
             "Symbol": f"CO{i:03d}",
             "Series": "EQ",
-            "ISIN Code": f"INE{i:07d}A01011",
+            "ISIN Code": f"INE{i:03d}A01011",
         }
         for i in range(count)
     ]
