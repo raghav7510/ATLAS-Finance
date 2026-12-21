@@ -6,6 +6,10 @@ import os
 import pandas as pd
 import pytest
 
+from atlas.corporate_action_pipeline import (
+    load_persisted_nse_corporate_action_events,
+    reconcile_persisted_nse_corporate_actions,
+)
 from atlas.nse_corporate_action_health import get_nse_corporate_action_health
 from atlas.nse_corporate_action_store import persist_nse_rss_observations
 from scripts.migrate_nse_corporate_actions import apply_migrations
@@ -201,3 +205,30 @@ def test_new_poll_updates_existing_observation_without_duplicate_event(database_
     health = get_nse_corporate_action_health(database_url)
     assert health["latest_master_at"] == last_seen_at
     assert health["master_age_minutes"] == 0.0
+
+
+def test_persisted_exchange_event_reconciles_to_provider_event(database_url):
+    parsed, raw, http, master, master_meta = sample_inputs()
+    persist_nse_rss_observations(
+        parsed, raw, http, security_master=master,
+        security_master_metadata=master_meta,
+        security_master_raw_payload=b"stable-master-snapshot",
+        database_url=database_url,
+    )
+    exchange = load_persisted_nse_corporate_action_events(
+        database_url, start_date="2026-12-24", end_date="2026-12-24"
+    )
+    assert len(exchange) == 1
+    assert exchange.iloc[0]["isin"] == "INE000A01011"
+    provider = pd.DataFrame([{
+        "symbol": "ALPHA", "date": "2026-12-24", "event_type": "dividend",
+        "value": 5.0, "provider": "test-provider",
+        "retrieved_at": "2026-12-22T10:05:00+05:30",
+    }])
+    result = reconcile_persisted_nse_corporate_actions(
+        provider, {"ALPHA": "INE000A01011"}, database_url,
+        start_date="2026-12-24", end_date="2026-12-24",
+    )
+    assert len(result) == 1
+    assert result.iloc[0]["status"] == "matched"
+    assert result.iloc[0]["difference"] == 0.0
