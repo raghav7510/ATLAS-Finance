@@ -18,7 +18,7 @@ def classify_observation(frame, *, evaluated_at: datetime, max_age_days: int) ->
         return {"status":"invalid_price","price":None,"as_of":None,"age_days":None,"rows":len(frame),"session_status":"unknown","session_lag":None,"last_completed_session":None,"calendar_status":"unknown"}
     close = pd.to_numeric(frame[col], errors="coerce").dropna()
     if close.empty:
-        return {"status":"invalid_price","price":None,"as_of":None,"age_days":None,"rows":len(frame)}
+        return {"status":"invalid_price","price":None,"as_of":None,"age_days":None,"rows":len(frame),"session_status":"unknown","session_lag":None,"last_completed_session":None,"calendar_status":"unknown"}
     price = float(close.iloc[-1])
     if not math.isfinite(price) or price <= 0:
         return {"status":"invalid_price","price":None,"as_of":None,"age_days":None,"rows":len(frame)}
@@ -37,7 +37,7 @@ def classify_observation(frame, *, evaluated_at: datetime, max_age_days: int) ->
     now = now.tz_localize("UTC") if now.tzinfo is None else now.tz_convert("UTC")
     stamp_utc = stamp.tz_convert("UTC")
     if stamp_utc > now:
-        return {"status":"invalid_timestamp","price":price,"as_of":stamp.isoformat(),"age_days":None,"rows":len(frame)}
+        return {"status":"invalid_timestamp","price":price,"as_of":stamp.isoformat(),"age_days":None,"rows":len(frame),"session_status":"invalid_timestamp","session_lag":None,"last_completed_session":None,"calendar_status":"unknown"}
     age = (now-stamp_utc).total_seconds()/86400
     session = nse_session_freshness(stamp, evaluated_at=now)
     return {
