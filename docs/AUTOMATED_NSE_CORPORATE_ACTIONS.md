@@ -12,8 +12,9 @@ The job:
 5. Resolves RSS issuer identity only by exact normalized company name plus exact series against that snapshot.
 6. Retains unresolved and ambiguous identities without guessing.
 7. Normalizes explicit event terms and persists candidates with the exact security-master payload hash used for identity resolution.
-8. Runs a read-only post-ingestion health check for freshness, master age, identity resolution and manual-review counts.
-9. Uploads short-retention execution evidence for troubleshooting.
+8. Exposes a database-backed adapter that loads only normalized, identity-resolved exchange events into the provider reconciliation engine.
+9. Runs a read-only post-ingestion health check for RSS freshness, security-master freshness, identity resolution and manual-review counts.
+10. Uploads short-retention execution evidence for troubleshooting.
 
 ## Required one-time configuration
 
@@ -72,7 +73,8 @@ The runner applies ordered SQL files transactionally and records each completed 
 - The RSS feed is a rolling discovery feed and is not certified as a complete historical corporate-action master. Missed items cannot be assumed recoverable.
 - Exact name+series matching is conservative but is not a substitute for issuer notices or historical security-master records.
 - The pipeline does not yet certify adjusted-close methodology or provider reconciliation.
-- The post-ingestion health check fails if no recent ingestion exists within its configured 60-minute window; the JSON report includes ingestion/master age and identity-resolution coverage.
+- The post-ingestion health check fails if RSS ingestion or the last successful security-master retrieval is older than its configured 60-minute window; the JSON report includes both ages and identity-resolution coverage.
+- `atlas.corporate_action_pipeline` loads only normalized, identity-resolved events from PostgreSQL and passes them to the deterministic provider reconciliation engine. Provider observations remain an explicit input; the adapter does not invent provider data.
 - Artifact retention is diagnostic only. PostgreSQL is the durable record.
 - No user portfolio or broker credentials are stored.
 
