@@ -5,7 +5,6 @@ import argparse
 import os
 from pathlib import Path
 
-import psycopg
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "migrations"
 
@@ -18,6 +17,10 @@ def apply_migrations(database_url: str, migrations_dir: Path = MIGRATIONS_DIR) -
     """Apply unapplied migrations in filename order; each file is one transaction."""
     if not database_url:
         raise ValueError("DATABASE_URL is required.")
+    try:
+        import psycopg
+    except ImportError as exc:
+        raise RuntimeError("Install psycopg[binary]>=3.2,<4 to run database migrations.") from exc
     applied: list[str] = []
     with psycopg.connect(database_url, connect_timeout=15) as connection:
         with connection.cursor() as cursor:
