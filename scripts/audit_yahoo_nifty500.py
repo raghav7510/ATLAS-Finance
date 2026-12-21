@@ -77,7 +77,8 @@ def main():
                         fallback_ticker=candidate
             records.append({
                 "symbol":symbol,"yahoo_ticker":ticker,**result,
-                "direct_fallback_status":fallback_status,\n                "direct_fallback_ticker":fallback_ticker,
+                "direct_fallback_status":fallback_status,
+                "direct_fallback_ticker":fallback_ticker,
                 "direct_fallback_price":fallback_price,
                 "direct_fallback_as_of":fallback_as_of,
                 "direct_fallback_age_days":fallback_age_days,
