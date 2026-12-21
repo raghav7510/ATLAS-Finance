@@ -69,7 +69,7 @@ Default tolerances are ₹0.01 per share for dividends and 1e-8 for split multip
 - A mismatch is an investigation flag, not automatic evidence that Yahoo or the exchange is wrong.
 - The exchange source may publish revised/corrected records. Preserve source record identifiers and avoid collapsing revisions without review.
 - Corporate actions can be announced, revised, cancelled or have multiple relevant dates. The normalized input must use the effective ex-date and retain the original description.
-- The first implementation compares only dividends and stock splits. Bonus issues are not equated with Yahoo's stock-split field.
+- The reconciliation engine supports dividends, stock splits, bonus issues and share consolidations when both normalized inputs explicitly identify the same event type. Yahoo Finance currently supplies dividend and stock-split fields; its stock-split field may not distinguish a bonus issue from a conventional split, so it is treated as cross-check evidence rather than definitive classification.
 - This reconciliation does not independently calculate or certify Yahoo's adjusted-close series.
 
 ## Operational workflow
@@ -77,9 +77,10 @@ Default tolerances are ₹0.01 per share for dividends and 1e-8 for split multip
 1. Export/download the relevant corporate-action rows from the official NSE/BSE source or retrieve the official notice.
 2. Preserve the raw export/notice and its retrieval timestamp.
 3. Normalize only unambiguous dividend and split events into the exchange schema; leave ambiguous free-text rows for manual review.
-4. Export provider events from the same observation window and map provider symbols through the dated NIFTY 500 snapshot.
-5. Run the deterministic reconciliation function and inspect all non-matched statuses.
-6. Store the output with source references and the instrument snapshot identifier. Never promote an event to independently verified based solely on a provider observation.
+4. The scheduled reconciliation job fetches Yahoo Finance history for symbols with normalized, identity-resolved NSE events and maps provider symbols through the latest validated security-master snapshot.
+5. Provider request failures are retained as unavailable coverage and are not mislabeled as exchange-only events.
+6. Run the deterministic reconciliation function and inspect all non-matched statuses.
+7. Persist provider observations, coverage and reconciliation results in PostgreSQL; publish a diagnostic JSON artifact. Never promote an event to independently verified based solely on a provider observation.
 
 ## Official source entry points
 
