@@ -170,9 +170,11 @@ def test_new_poll_updates_existing_observation_without_duplicate_event(database_
     )
     later = dict(parsed)
     later["retrieved_at"] = "2026-12-22T10:05:00+05:30"
+    later_master_meta = dict(master_meta)
+    later_master_meta["retrieved_at"] = "2026-12-22T10:05:00+05:30"
     second = persist_nse_rss_observations(
         later, raw, http, security_master=master,
-        security_master_metadata=master_meta,
+        security_master_metadata=later_master_meta,
         security_master_raw_payload=b"stable-master-snapshot",
         database_url=database_url,
     )
@@ -188,3 +190,10 @@ def test_new_poll_updates_existing_observation_without_duplicate_event(database_
             assert cursor.fetchone() == (1, 2)
             cursor.execute("SELECT COUNT(*) FROM nse_corporate_action_event_candidates")
             assert cursor.fetchone()[0] == 1
+            cursor.execute(
+                "SELECT retrieved_at, last_seen_at FROM nse_security_master_snapshots WHERE payload_sha256 = %s",
+                (master_meta["payload_sha256"],),
+            )
+            retrieved_at, last_seen_at = cursor.fetchone()
+            assert retrieved_at.isoformat() == "2026-12-22T04:30:00+00:00"
+            assert last_seen_at.isoformat() == "2026-12-22T04:35:00+00:00"
