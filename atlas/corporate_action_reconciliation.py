@@ -90,7 +90,9 @@ def reconcile_corporate_action_events(
       symbol, date, event_type, value, provider, retrieved_at
 
     Values are INR per share for dividends and new shares per old share for
-    stock splits. Matching requires ISIN + ex-date + event type. Symbols and
+    splits, bonuses and consolidations. Event aliases (split, bonus and
+    consolidation) are normalised explicitly. Matching requires ISIN + ex-date
+    + event type. Symbols and
     company names are never used as a fuzzy identity join.
     """
     _required_columns(
