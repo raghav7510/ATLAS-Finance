@@ -1,0 +1,70 @@
+import pandas as pd
+
+from atlas.nse_security_identity import resolve_nse_rss_identity
+
+
+def master(rows=None):
+    rows = rows or [
+        {"company_name": "Alpha Industries Limited", "symbol": "ALPHA",
+         "series": "EQ", "isin": "INE000A01011"},
+        {"company_name": "Beta Limited", "symbol": "BETA",
+         "series": "BE", "isin": "INE000B01012"},
+    ]
+    return pd.DataFrame(rows)
+
+
+def test_resolves_only_exact_normalized_name_and_series():
+    observations = [{
+        "company_name": "ALPHA INDUSTRIES LIMITED",
+        "source_fields": {"series": "EQ"},
+    }]
+    result = resolve_nse_rss_identity(observations, master())[0]
+    assert result["identity_status"] == "resolved_exact_name_series"
+    assert result["symbol"] == "ALPHA"
+    assert result["isin"] == "INE000A01011"
+
+
+def test_does_not_resolve_by_name_without_series():
+    result = resolve_nse_rss_identity(
+        [{"company_name": "Alpha Industries Limited", "source_fields": {}}],
+        master(),
+    )[0]
+    assert result["identity_status"] == "unresolved_missing_name_or_series"
+    assert result["isin"] is None
+
+
+def test_does_not_fuzzy_match_company_names():
+    result = resolve_nse_rss_identity(
+        [{"company_name": "Alpha Industry Ltd", "source_fields": {"series": "EQ"}}],
+        master(),
+    )[0]
+    assert result["identity_status"] == "unresolved_no_exact_master_match"
+
+
+def test_duplicate_master_candidates_are_quarantined():
+    rows = master().to_dict("records")
+    rows.append({"company_name": "Alpha Industries Limited", "symbol": "ALPHA2",
+                 "series": "EQ", "isin": "INE000C01013"})
+    result = resolve_nse_rss_identity(
+        [{"company_name": "Alpha Industries Limited", "source_fields": {"series": "EQ"}}],
+        master(rows),
+    )[0]
+    assert result["identity_status"] == "ambiguous_multiple_master_rows"
+    assert result["isin"] is None
+    assert result["identity_candidate_count"] == 2
+
+
+def test_malformed_isin_in_master_is_not_eligible():
+    rows = [{"company_name": "Alpha Industries Limited", "symbol": "ALPHA",
+             "series": "EQ", "isin": "BAD"}]
+    result = resolve_nse_rss_identity(
+        [{"company_name": "Alpha Industries Limited", "source_fields": {"series": "EQ"}}],
+        master(rows),
+    )[0]
+    assert result["identity_status"] == "unresolved_no_exact_master_match"
+
+
+def test_missing_master_schema_fails_closed():
+    import pytest
+    with pytest.raises(ValueError, match="missing required fields"):
+        resolve_nse_rss_identity([], pd.DataFrame({"symbol": ["ALPHA"]}))
