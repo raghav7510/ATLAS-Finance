@@ -107,7 +107,7 @@ def fetch_mapped_batch_history(
 
 
 def fetch_mapped_history(
-    provider: MarketDataProvider,
+    provider: YahooFinanceProvider,
     symbol: str,
     *,
     period: str = "1y",
