@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections import defaultdict, deque
 from hashlib import sha256
 import json
+import math
 import os
 from typing import Any
 
@@ -368,6 +369,7 @@ def _list_user_rows(
         "atlas_user_alerts",
         "atlas_research_notes",
         "atlas_portfolio_import_batches",
+        "atlas_portfolio_holdings_snapshots",
     }
     if table not in allowed:
         raise PortfolioStoreError("Unsupported private workspace table.")
@@ -379,8 +381,9 @@ def _list_user_rows(
     with psycopg.connect(dsn, connect_timeout=15) as connection:
         with connection.cursor() as cursor:
             _set_tenant(cursor, subject)
+            order_column = "created_at" if table == "atlas_portfolio_holdings_snapshots" else "updated_at"
             cursor.execute(
-                f"SELECT {columns} FROM {table} WHERE user_id = %s ORDER BY updated_at DESC NULLS LAST",
+                f"SELECT {columns} FROM {table} WHERE user_id = %s ORDER BY {order_column} DESC NULLS LAST",
                 (subject,),
             )
             rows = cursor.fetchall()
@@ -538,8 +541,13 @@ def persist_holdings_snapshot(
     clean["Quantity"] = pd.to_numeric(clean["Quantity"], errors="coerce")
     if clean[["Symbol", "Quantity"]].isna().any().any() or clean["Symbol"].eq("").any():
         raise PortfolioStoreError("Holdings snapshot contains missing symbols or quantities.")
-    if (~clean["Quantity"].map(lambda value: pd.notna(value) and float(value) > 0)).any():
+    if (~clean["Quantity"].map(lambda value: pd.notna(value) and math.isfinite(float(value)) and float(value) > 0)).any():
         raise PortfolioStoreError("Holdings quantities must be positive and finite.")
+    for column in clean.columns:
+        if pd.api.types.is_numeric_dtype(clean[column]):
+            values = pd.to_numeric(clean[column], errors="coerce").dropna()
+            if not values.map(lambda value: math.isfinite(float(value))).all():
+                raise PortfolioStoreError(f"Holdings column {column} contains non-finite values.")
     if not clean["Symbol"].is_unique:
         raise PortfolioStoreError("Holdings snapshot must be consolidated to one row per symbol.")
     records = [
