@@ -1,0 +1,24 @@
+{
+  "index_code": "NIFTY500",
+  "snapshot_date": "2026-12-21",
+  "retrieved_at": "2026-12-21T11:17:56+00:00",
+  "constituent_source": {
+    "name": "Nifty Indices (membership retrieved via DalalOS)",
+    "url": "https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv",
+    "provider_source": "niftyindices"
+  },
+  "constituent_count": 500,
+  "matched_count": 500,
+  "unresolved_count": 0,
+  "ambiguous_count": 0,
+  "constituent_snapshot_id": "NIFTY500-2026-12-21-niftyindices-published",
+  "identity_policy": "NSE symbol and ISIN returned by NIFTY 500 constituent source; instrument_id uses NSE:ISIN. Series is not asserted where absent from index-membership source.",
+  "source_publication": {
+    "publication_state": "published",
+    "published_at": "2026-12-20 21:01:37",
+    "source_file_date": "2026-12-21",
+    "reported_resolved_count": 500,
+    "reported_unresolved_count": 0
+  },
+  "sector_coverage_count": 495
+}
