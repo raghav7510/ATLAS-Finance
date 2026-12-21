@@ -220,7 +220,16 @@ Provider evaluation:
 - DalalOS connection is working. Its freshness endpoint reported no globally stale jobs at the check time, but surfaced warnings and several dataset quality states marked invalid/degraded, including financials, quotes and price history. DalalOS must therefore be integrated by dataset with per-response freshness/provenance checks, not treated as uniformly clean or uniformly real-time.
 - DalalOS quote documentation identifies its quote endpoint as end-of-day, not live intraday. This aligns with the current delayed/EOD product baseline.
 
-**Remaining Phase 1 gate:** obtain and validate the missing REIT segment master, run the build against the uploaded production files, and verify all CI checks before connecting the universe to the application UI.
+**Phase 1 membership snapshot update — 21 December 2026**
+
+- Retrieved the published NIFTY 500 membership as of 21 December 2026 through the connected DalalOS source, whose underlying membership source is Nifty Indices.
+- Reconciled all 500 returned records: 500 unique NSE symbols, 500 unique valid ISINs, 500 resolved identities and zero unresolved/ambiguous records.
+- BAGMANE, BIRET and EMBASSY are present with ISINs in this newer membership response. This supersedes the earlier 497/500 equity-master match result for the membership snapshot; it does not claim that the earlier equity-only NSE master contained REIT records.
+- Added the dated membership CSV and provenance manifest under `data/universe/`. Canonical runtime identifiers use `NSE:<ISIN>`; the source does not provide series for every constituent, so series is deliberately left blank rather than inferred.
+- Sector/industry metadata is available for 495 of 500 constituents. Missing classifications remain blank.
+- Added a regression test requiring exactly 500 unique symbols/ISINs and 500 resolved instrument identities.
+
+**Remaining Phase 1 gates:** validate provider quote coverage and data freshness across all 500 instruments, confirm that the source snapshot can be refreshed reproducibly under the deployment's permitted access model, and add historical membership/symbol-change handling. The static membership snapshot is not evidence of 500/500 usable price histories.
 
 ### Phase 2 — Market data and Home terminal
 
