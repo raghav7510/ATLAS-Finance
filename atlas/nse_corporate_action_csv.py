@@ -95,11 +95,15 @@ def _resolve_isin(symbol: str, series: str, universe: pd.DataFrame) -> tuple[str
     if "match_status" in candidates.columns:
         candidates = candidates.loc[candidates["match_status"].eq("matched")]
     if series and "series" in candidates.columns:
-        exact = candidates.loc[
-            candidates["series"].astype("string").str.strip().str.upper().eq(series)
-        ]
+        snapshot_series = candidates["series"].astype("string").str.strip().str.upper()
+        exact = candidates.loc[snapshot_series.eq(series)]
         if not exact.empty:
             candidates = exact
+        else:
+            # Membership snapshots may omit series. Only then permit a unique
+            # symbol-to-ISIN resolution; never override a populated mismatch.
+            blank_series = candidates.loc[snapshot_series.isna() | snapshot_series.eq("")]
+            candidates = blank_series
     isins = sorted(set(candidates["isin"].dropna().tolist()))
     if len(isins) == 1:
         return isins[0], "matched"
