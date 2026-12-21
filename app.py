@@ -1285,11 +1285,14 @@ elif page=="Portfolio Review":
                 SYMBOL_TO_ISIN[symbol] for symbol in _corporate_symbols
                 if symbol in SYMBOL_TO_ISIN
             })
-            if _corporate_isins and (os.getenv("ATLAS_CORPORATE_ACTIONS_DATABASE_URL") or os.getenv("ATLAS_APP_DATABASE_URL")):
+            _corporate_store_configured=bool(os.getenv("ATLAS_CORPORATE_ACTIONS_DATABASE_URL") or os.getenv("ATLAS_APP_DATABASE_URL"))
+            if _corporate_isins and _corporate_store_configured:
                 try:
                     _corporate_events=load_verified_nse_corporate_actions(isins=_corporate_isins)
                 except Exception as exc:
                     st.warning(f"Verified NSE corporate-action feed unavailable; FIFO results use unadjusted transactions: {exc}")
+            elif not _corporate_store_configured:
+                st.warning("Corporate-action database is not configured; FIFO results do not include split, bonus or dividend event adjustments.")
             ledger_result=process_ledger(
                 ledger_frame,
                 symbol_to_isin=SYMBOL_TO_ISIN,
@@ -1301,6 +1304,10 @@ elif page=="Portfolio Review":
                     f"Applied {len(ledger_result.applied_corporate_action_ids)} verified NSE corporate-action "
                     "events chronologically through the FIFO ledger. Only exact-ISIN, verified events are applied."
                 )
+            elif _corporate_store_configured:
+                st.caption("No verified NSE corporate-action events were returned for the uploaded holdings. The RSS feed is incomplete; absence of an event is not proof that no action occurred.")
+            if ledger_result.open_lots["isin"].isna().any():
+                st.warning("Some open FIFO lots lack an exact NIFTY 500 ISIN mapping and were excluded from corporate-action adjustment.")
             if not corporate_dividends.empty:
                 st.info("Estimated dividend entitlements are shown separately and are not added to ledger cash; reconcile them against broker statement payments to avoid double counting.")
                 st.dataframe(corporate_dividends,use_container_width=True,hide_index=True)
