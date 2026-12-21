@@ -23,7 +23,7 @@ from atlas.sector_screening import applicable_metrics
 from atlas.financial_sector import calculate_bank_metrics, calculate_nbfc_metrics, filter_banks, filter_nbfcs, FinancialSectorError
 from atlas.operating_metrics import normalise_operating_metrics, latest_observations, comparable_observations, OperatingMetricError
 from atlas.ledger import LedgerError, portfolio_valuation, process_ledger, xirr
-from atlas.auth import authentication_required, authenticated_subject
+from atlas.auth import authentication_required, authenticated_subject, get_setting
 from atlas.portfolio_store import (
     PortfolioStoreError, persist_ledger_import, persist_holdings_snapshot, list_holdings_snapshots, load_verified_nse_corporate_actions, save_watchlist, save_scan,
     save_alert, save_research_note, list_watchlists, list_saved_scans,
@@ -34,6 +34,13 @@ from atlas.corporate_action_accounting import apply_verified_corporate_actions, 
 from atlas.scanner import scan_technical_universe
 
 st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
+
+# Streamlit Community Cloud secrets are not automatically exposed as environment variables.
+# Bridge only named runtime secrets into the process environment for the data-access modules.
+for _secret_name in ("ATLAS_APP_DATABASE_URL", "ATLAS_CORPORATE_ACTIONS_DATABASE_URL"):
+    _secret_value = get_setting(_secret_name)
+    if _secret_value:
+        os.environ.setdefault(_secret_name, str(_secret_value))
 
 AUTH_REQUIRED = authentication_required()
 AUTHENTICATED_USER_ID = None
