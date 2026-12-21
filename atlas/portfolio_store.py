@@ -288,3 +288,63 @@ def save_scan(
                 (subject, name.strip(), scan_type.strip(), Jsonb(configuration)),
             )
             return str(cursor.fetchone()[0])
+
+def save_alert(
+    *, user_id: str, name: str, alert_type: str, configuration: dict,
+    database_url: str | None = None,
+) -> str:
+    subject, dsn = _validate_identity(user_id, database_url)
+    if not name.strip() or not alert_type.strip() or not isinstance(configuration, dict):
+        raise PortfolioStoreError("Alert requires a name, type and JSON configuration.")
+    try:
+        import psycopg
+        from psycopg.types.json import Jsonb
+    except ImportError as exc:
+        raise PortfolioStoreError("Install psycopg[binary]>=3.2,<4.") from exc
+    with psycopg.connect(dsn, connect_timeout=15) as connection:
+        with connection.cursor() as cursor:
+            _set_tenant(cursor, subject)
+            cursor.execute(
+                """
+                INSERT INTO atlas_user_alerts (user_id, name, alert_type, configuration)
+                VALUES (%s,%s,%s,%s)
+                ON CONFLICT (user_id, name)
+                DO UPDATE SET alert_type=EXCLUDED.alert_type,
+                              configuration=EXCLUDED.configuration,
+                              is_enabled=TRUE, updated_at=NOW()
+                RETURNING alert_id
+                """,
+                (subject, name.strip(), alert_type.strip(), Jsonb(configuration)),
+            )
+            return str(cursor.fetchone()[0])
+
+
+def save_research_note(
+    *, user_id: str, symbol: str, title: str, note_body: str,
+    tags: list[str] | None = None, database_url: str | None = None,
+) -> str:
+    subject, dsn = _validate_identity(user_id, database_url)
+    ticker = str(symbol or "").strip().upper()
+    if not ticker or not title.strip() or not note_body.strip():
+        raise PortfolioStoreError("Research note requires a symbol, title and body.")
+    clean_tags = list(dict.fromkeys(str(tag).strip() for tag in (tags or []) if str(tag).strip()))
+    try:
+        import psycopg
+        from psycopg.types.json import Jsonb
+    except ImportError as exc:
+        raise PortfolioStoreError("Install psycopg[binary]>=3.2,<4.") from exc
+    with psycopg.connect(dsn, connect_timeout=15) as connection:
+        with connection.cursor() as cursor:
+            _set_tenant(cursor, subject)
+            cursor.execute(
+                """
+                INSERT INTO atlas_research_notes (user_id, symbol, title, note_body, tags)
+                VALUES (%s,%s,%s,%s,%s)
+                ON CONFLICT (user_id, symbol, title)
+                DO UPDATE SET note_body=EXCLUDED.note_body,
+                              tags=EXCLUDED.tags, updated_at=NOW()
+                RETURNING note_id
+                """,
+                (subject, ticker, title.strip(), note_body, Jsonb(clean_tags)),
+            )
+            return str(cursor.fetchone()[0])
