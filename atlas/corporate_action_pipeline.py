@@ -19,7 +19,8 @@ EXCHANGE_EVENT_COLUMNS = [
 ]
 PROVIDER_EVENT_COLUMNS = [
     "symbol", "date", "event_type", "value", "provider", "retrieved_at",
-    "actual_ticker", "value_unit",
+    "actual_ticker", "value_unit", "provider_as_of", "data_status",
+    "is_exchange_authorised", "provenance_notes",
 ]
 
 
@@ -176,6 +177,10 @@ def fetch_yahoo_provider_events(
                     "provider": "yfinance",
                     "retrieved_at": retrieved_at,
                     "actual_ticker": history.symbol,
+                    "provider_as_of": history.provenance.as_of,
+                    "data_status": history.provenance.data_status,
+                    "is_exchange_authorised": history.provenance.is_exchange_authorised,
+                    "provenance_notes": history.provenance.notes,
                     "value_unit": (
                         "INR_PER_SHARE" if event_type == "dividend"
                         else "NEW_SHARES_PER_OLD_SHARE"
