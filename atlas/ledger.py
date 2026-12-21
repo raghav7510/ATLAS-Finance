@@ -36,6 +36,7 @@ class LedgerResult:
     minimum_cash_balance: float
     minimum_cash_date: pd.Timestamp | None
     external_flows: pd.DataFrame
+    open_lots: pd.DataFrame
 
 
 def normalise_ledger(frame: pd.DataFrame) -> pd.DataFrame:
@@ -86,7 +87,11 @@ def normalise_ledger(frame: pd.DataFrame) -> pd.DataFrame:
     return x
 
 
-def process_ledger(frame: pd.DataFrame) -> LedgerResult:
+def process_ledger(
+    frame: pd.DataFrame,
+    *,
+    symbol_to_isin: Mapping[str, str] | None = None,
+) -> LedgerResult:
     """Process chronologically using FIFO lots and return reconciled positions."""
     x = normalise_ledger(frame)
     lots: dict[str, list[list[float]]] = {}
@@ -97,6 +102,12 @@ def process_ledger(frame: pd.DataFrame) -> LedgerResult:
     minimum_cash_date = None
     external_rows = []
     details = []
+    lot_sequence = 0
+    identity_map = {
+        str(symbol).strip().upper(): str(isin).strip().upper()
+        for symbol, isin in (symbol_to_isin or {}).items()
+        if str(symbol).strip() and str(isin).strip()
+    }
 
     for row in x.itertuples(index=False):
         action = row.action
@@ -114,7 +125,11 @@ def process_ledger(frame: pd.DataFrame) -> LedgerResult:
             gross = float(row.quantity) * float(row.price)
             total_cost = gross + float(row.fees) + float(row.taxes)
             cash -= total_cost
-            lots.setdefault(symbol, []).append([float(row.quantity), total_cost])
+            lot_sequence += 1
+            lots.setdefault(symbol, []).append([
+                float(row.quantity), total_cost, pd.Timestamp(row.date),
+                f"{symbol}:{pd.Timestamp(row.date).date().isoformat()}:{lot_sequence}",
+            ])
         elif action == "SELL":
             qty = float(row.quantity)
             net_proceeds = qty * float(row.price) - float(row.fees) - float(row.taxes)
@@ -150,12 +165,23 @@ def process_ledger(frame: pd.DataFrame) -> LedgerResult:
             minimum_cash_date = pd.Timestamp(row.date)
 
     positions = []
+    open_lots = []
     for symbol, symbol_lots in sorted(lots.items()):
         qty = sum(lot[0] for lot in symbol_lots)
         cost = sum(lot[1] for lot in symbol_lots)
         if qty > 1e-9:
             positions.append({"symbol": symbol, "quantity": qty, "cost_basis": cost,
                               "average_cost": cost / qty})
+        for lot in symbol_lots:
+            if lot[0] > 1e-9:
+                open_lots.append({
+                    "lot_id": lot[3],
+                    "isin": identity_map.get(symbol),
+                    "symbol": symbol,
+                    "acquired_at": lot[2],
+                    "quantity": lot[0],
+                    "cost_basis": lot[1],
+                })
     external_flows = pd.DataFrame(external_rows, columns=["date", "investor_flow"])
     if not external_flows.empty:
         external_flows = external_flows.groupby("date", as_index=False)["investor_flow"].sum()
@@ -168,6 +194,9 @@ def process_ledger(frame: pd.DataFrame) -> LedgerResult:
         minimum_cash_balance=float(minimum_cash),
         minimum_cash_date=minimum_cash_date,
         external_flows=external_flows,
+        open_lots=pd.DataFrame(open_lots, columns=[
+            "lot_id", "isin", "symbol", "acquired_at", "quantity", "cost_basis"
+        ]),
     )
 
 
