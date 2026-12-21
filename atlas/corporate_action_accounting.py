@@ -92,6 +92,14 @@ def apply_verified_corporate_actions(
                 f"Unexpected value unit for {row.event_type}: {row.value_unit!r}."
             )
 
+    for (isin, ex_date), same_day in source.groupby(["isin", "ex_date"]):
+        kinds = set(same_day["event_type"].astype(str))
+        if "dividend" in kinds and kinds.intersection({"stock_split", "bonus_issue", "share_consolidation"}):
+            raise CorporateActionAccountingError(
+                f"Dividend and share-count actions share an ex-date for {isin}; "
+                "the entitlement share basis requires source-specific confirmation."
+            )
+
     priority = {"dividend": 0, "stock_split": 1, "bonus_issue": 2, "share_consolidation": 3}
     source["_priority"] = source["event_type"].map(priority)
     source = source.sort_values(["ex_date", "_priority", "event_id"], kind="stable")
