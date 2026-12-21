@@ -22,9 +22,9 @@ latest_master AS (
 candidate_health AS (
     SELECT
         COUNT(*)::INTEGER AS candidates,
-        COUNT(*) FILTER (WHERE identity_status = 'resolved_exact_name_series')::INTEGER AS resolved,
+        COUNT(*) FILTER (WHERE identity_status IN ('resolved_exact_name_series', 'resolved_exact_name_unique_master'))::INTEGER AS resolved,
         COUNT(*) FILTER (WHERE identity_status = 'ambiguous_multiple_master_rows')::INTEGER AS ambiguous,
-        COUNT(*) FILTER (WHERE identity_status <> 'resolved_exact_name_series'
+        COUNT(*) FILTER (WHERE identity_status NOT IN ('resolved_exact_name_series', 'resolved_exact_name_unique_master')
                          AND identity_status <> 'ambiguous_multiple_master_rows')::INTEGER AS unresolved,
         COUNT(*) FILTER (WHERE normalization_status = 'manual_review')::INTEGER AS manual_review
     FROM nse_corporate_action_event_candidates
