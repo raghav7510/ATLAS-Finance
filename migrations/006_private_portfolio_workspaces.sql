@@ -112,7 +112,8 @@ CREATE TABLE IF NOT EXISTS atlas_user_alerts (
     last_evaluated_at TIMESTAMPTZ,
     last_triggered_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, name)
 );
 
 CREATE TABLE IF NOT EXISTS atlas_research_notes (
@@ -123,10 +124,11 @@ CREATE TABLE IF NOT EXISTS atlas_research_notes (
     note_body TEXT NOT NULL,
     tags JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, symbol, title)
 );
 
-DO $$
+DO $
 DECLARE
     table_name TEXT;
 BEGIN
