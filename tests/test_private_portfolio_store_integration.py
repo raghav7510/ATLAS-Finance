@@ -132,3 +132,39 @@ def test_holdings_snapshots_are_tenant_scoped_and_idempotent():
     snapshots = list_holdings_snapshots(user_id="holdings-user", database_url=dsn)
     assert len(snapshots) == 1
     assert snapshots.iloc[0]["file_sha256"] == digest
+
+@pytest.mark.skipif(
+    not os.getenv("ATLAS_TEST_DATABASE_URL"),
+    reason="Set ATLAS_TEST_DATABASE_URL to run PostgreSQL private workspace tests.",
+)
+def test_user_workspace_deletion_removes_only_the_authenticated_tenant():
+    from atlas.portfolio_store import (
+        delete_user_workspace, list_alerts, list_portfolio_accounts,
+        list_research_notes, list_saved_scans, list_watchlists,
+        save_alert, save_research_note, save_scan, save_watchlist,
+    )
+
+    dsn = os.environ["ATLAS_TEST_DATABASE_URL"]
+    user_id = "delete-user"
+    save_watchlist(user_id=user_id, name="Core", symbols=["INFY"], database_url=dsn)
+    save_scan(user_id=user_id, name="Quality", scan_type="fundamental",
+              configuration={"roe_min": 15}, database_url=dsn)
+    save_alert(user_id=user_id, name="INFY level", alert_type="price_above",
+               configuration={"symbol": "INFY", "threshold": 2000}, database_url=dsn)
+    save_research_note(user_id=user_id, symbol="INFY", title="Thesis",
+                       note_body="Test note", database_url=dsn)
+    assert len(list_watchlists(user_id=user_id, database_url=dsn)) == 1
+    assert len(list_saved_scans(user_id=user_id, database_url=dsn)) == 1
+    assert len(list_alerts(user_id=user_id, database_url=dsn)) == 1
+    assert len(list_research_notes(user_id=user_id, database_url=dsn)) == 1
+
+    deleted = delete_user_workspace(user_id=user_id, database_url=dsn)
+    assert deleted["atlas_saved_watchlists"] == 1
+    assert deleted["atlas_saved_scans"] == 1
+    assert deleted["atlas_user_alerts"] == 1
+    assert deleted["atlas_research_notes"] == 1
+    assert list_watchlists(user_id=user_id, database_url=dsn).empty
+    assert list_saved_scans(user_id=user_id, database_url=dsn).empty
+    assert list_alerts(user_id=user_id, database_url=dsn).empty
+    assert list_research_notes(user_id=user_id, database_url=dsn).empty
+    assert list_portfolio_accounts(user_id=user_id, database_url=dsn).empty
