@@ -5,6 +5,7 @@ must pass the authenticated OIDC subject, never a user id supplied by a form.
 """
 from __future__ import annotations
 
+from collections import defaultdict, deque
 from hashlib import sha256
 import json
 import os
@@ -84,6 +85,11 @@ def persist_ledger_import(
     if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
         raise PortfolioStoreError("file_sha256 must be a 64-character SHA-256 hex digest.")
     clean = normalise_ledger(frame)
+    source_rows: dict[str, deque[int]] = defaultdict(deque)
+    for source_number in range(len(frame)):
+        source_normalised = normalise_ledger(frame.iloc[[source_number]])
+        source_fingerprint = transaction_fingerprint(source_normalised.iloc[0].to_dict())
+        source_rows[source_fingerprint].append(source_number + 1)
     try:
         import psycopg
         from psycopg.types.json import Jsonb
@@ -137,8 +143,11 @@ def persist_ledger_import(
             )
             batch_id = cursor.fetchone()[0]
             seen_in_file: dict[str, str] = {}
-            for row_number, row in enumerate(clean.to_dict("records"), start=1):
+            for row in clean.to_dict("records"):
                 fingerprint = transaction_fingerprint(row)
+                if not source_rows[fingerprint]:
+                    raise PortfolioStoreError("Could not map a normalized transaction back to its source statement row.")
+                row_number = source_rows[fingerprint].popleft()
                 raw_row = {key: _json_value(value) for key, value in row.items()}
                 cursor.execute(
                     """
