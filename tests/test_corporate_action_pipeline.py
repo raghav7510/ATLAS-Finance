@@ -211,6 +211,7 @@ def test_daily_orchestrator_reconciles_and_persists(database_url, monkeypatch):
         now=datetime(2026, 12, 22, 10, 30, tzinfo=timezone.utc),
     )
     assert report["provider_symbols_available"] == 1
+    assert report["provider_coverage_status"] == "complete"
     assert report["status_counts"] == {"matched": 1}
     assert report["results"][0]["status"] == "matched"
     import psycopg
