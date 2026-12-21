@@ -25,7 +25,7 @@ from atlas.operating_metrics import normalise_operating_metrics, latest_observat
 from atlas.ledger import LedgerError, portfolio_valuation, process_ledger, xirr
 from atlas.auth import authentication_required, authenticated_subject
 from atlas.portfolio_store import (
-    PortfolioStoreError, persist_ledger_import, load_verified_nse_corporate_actions, save_watchlist, save_scan,
+    PortfolioStoreError, persist_ledger_import, persist_holdings_snapshot, list_holdings_snapshots, load_verified_nse_corporate_actions, save_watchlist, save_scan,
     save_alert, save_research_note, list_watchlists, list_saved_scans,
     list_alerts, list_research_notes, record_alert_evaluation,
 )
@@ -1218,6 +1218,7 @@ elif page=="Portfolio Review":
                     new,issues=import_holdings(raw)
                     st.session_state.atlas_holdings=new; st.session_state.atlas_issues=issues
                     st.session_state.atlas_source=upload.name+(f" / {sheet_name}" if sheet_name else "")
+                    st.session_state.atlas_source_sha256=hashlib.sha256(upload.getvalue()).hexdigest()
                     st.session_state.atlas_analysed=True; st.session_state.atlas_import_error=""
                     st.rerun()
                 except Exception as exc:
@@ -1255,7 +1256,8 @@ elif page=="Portfolio Review":
                         if v!="Not supplied": mapping[k]=v
                     new,issues=import_holdings(raw,mapping)
                     st.session_state.atlas_holdings=new; st.session_state.atlas_issues=issues
-                    st.session_state.atlas_source=upload.name; st.session_state.atlas_analysed=True
+                    st.session_state.atlas_source=upload.name; st.session_state.atlas_source_sha256=hashlib.sha256(upload.getvalue()).hexdigest()
+                    st.session_state.atlas_analysed=True
                     st.session_state.atlas_import_error=""; st.rerun()
                 except Exception as exc: st.error(f"Import failed: {exc}")
     panel_close()
@@ -1379,6 +1381,27 @@ elif page=="Portfolio Review":
         st.markdown('<div class="panel"><div class="eyebrow">AWAITING YOUR DATA</div><h3>No portfolio has been analysed</h3><p>Your metrics will appear only after you upload and analyse your own holdings. ATLAS will not show a made-up sample portfolio as if it were yours.</p></div>',unsafe_allow_html=True)
     else:
         h,total=analyse(st.session_state.atlas_holdings.copy())
+        if AUTHENTICATED_USER_ID:
+            persist_a, persist_b, persist_c = st.columns([1,1,1.2])
+            with persist_a:
+                holdings_account=st.text_input("Snapshot account",value="Primary portfolio",key="atlas_holdings_account")
+            with persist_b:
+                holdings_broker=st.text_input("Snapshot broker",value="Broker statement",key="atlas_holdings_broker")
+            with persist_c:
+                if st.button("Save holdings snapshot",key="atlas_save_holdings",type="primary"):
+                    try:
+                        source_hash=st.session_state.get("atlas_source_sha256")
+                        if not source_hash: raise PortfolioStoreError("Re-upload the source statement to establish its file hash.")
+                        saved_snapshot=persist_holdings_snapshot(
+                            st.session_state.atlas_holdings.copy(),
+                            user_id=AUTHENTICATED_USER_ID,
+                            account_name=holdings_account,
+                            broker_name=holdings_broker,
+                            file_sha256=source_hash,
+                            validation_issues=st.session_state.get("atlas_issues",[]),
+                        )
+                        st.success(f"Holdings snapshot {saved_snapshot['status']}: {saved_snapshot['snapshot_id']}")
+                    except Exception as exc: st.error(f"Could not persist holdings snapshot: {exc}")
         cost=h["Cost value"].sum(min_count=len(h)); pnl=h["P&L"].sum(min_count=len(h))
         ret=(total/cost-1)*100 if pd.notna(cost) and cost>0 else np.nan
         st.caption(f"ANALYSIS SOURCE · {st.session_state.atlas_source} · {len(h)} unique positions")
