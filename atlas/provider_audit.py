@@ -4,6 +4,8 @@ from datetime import datetime
 import math
 import pandas as pd
 
+from atlas.instrument_mapping import yahoo_instrument_route
+
 def classify_observation(frame, *, evaluated_at: datetime, max_age_days: int) -> dict:
     if frame is None or frame.empty:
         return {"status":"missing","price":None,"as_of":None,"age_days":None,"rows":0}
@@ -41,12 +43,6 @@ def extract_symbol_frame(raw: pd.DataFrame, ticker: str, batch_size: int):
     return raw if batch_size == 1 else None
 
 
-# Verified Yahoo Finance alternatives for instruments whose NSE ticker is unavailable.
-# Keep this explicit: never guess an exchange suffix or instrument identity.
-YAHOO_TICKER_ALIASES = {
-    "BAGMANE": ("BAGMANE.BO",),
-}
-
 def alternate_yahoo_tickers(symbol: str) -> tuple[str, ...]:
-    """Return verified non-primary Yahoo tickers for a canonical NSE symbol."""
-    return YAHOO_TICKER_ALIASES.get(str(symbol).strip().upper(), ())
+    """Compatibility wrapper backed by the central instrument routing registry."""
+    return yahoo_instrument_route(symbol).fallback_tickers
