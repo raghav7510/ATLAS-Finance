@@ -1409,7 +1409,7 @@ elif page=="Portfolio Review":
                         source_hash=st.session_state.get("atlas_source_sha256")
                         if not source_hash: raise PortfolioStoreError("Re-upload the source statement to establish its file hash.")
                         saved_snapshot=persist_holdings_snapshot(
-                            st.session_state.atlas_holdings.copy(),
+                            h.copy(),
                             user_id=AUTHENTICATED_USER_ID,
                             account_name=holdings_account,
                             broker_name=holdings_broker,
