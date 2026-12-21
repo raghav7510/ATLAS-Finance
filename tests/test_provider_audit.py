@@ -1,0 +1,28 @@
+from datetime import datetime, timezone
+import pandas as pd
+from atlas.provider_audit import classify_observation, extract_symbol_frame
+
+def test_fresh_and_stale_observations():
+    now=datetime(2026,12,21,12,tzinfo=timezone.utc)
+    fresh=pd.DataFrame({"Close":[100.]},index=pd.to_datetime(["2026-12-20"]))
+    stale=pd.DataFrame({"Close":[100.]},index=pd.to_datetime(["2026-12-10"]))
+    assert classify_observation(fresh,evaluated_at=now,max_age_days=5)["status"]=="available_fresh"
+    assert classify_observation(stale,evaluated_at=now,max_age_days=5)["status"]=="available_stale"
+
+def test_missing_and_invalid_price():
+    now=datetime(2026,12,21,12,tzinfo=timezone.utc)
+    assert classify_observation(None,evaluated_at=now,max_age_days=5)["status"]=="missing"
+    invalid=pd.DataFrame({"Close":[0.]},index=pd.to_datetime(["2026-12-20"]))
+    assert classify_observation(invalid,evaluated_at=now,max_age_days=5)["status"]=="invalid_price"
+
+def test_future_observation_is_invalid_timestamp():
+    now=datetime(2026,12,21,12,tzinfo=timezone.utc)
+    future=pd.DataFrame({"Close":[100.]},index=pd.to_datetime(["2026-12-22"]))
+    assert classify_observation(future,evaluated_at=now,max_age_days=5)["status"]=="invalid_timestamp"
+
+def test_extracts_both_yfinance_multiindex_orientations():
+    dates=pd.to_datetime(["2026-12-20"])
+    first=pd.DataFrame([[100.]],index=dates,columns=pd.MultiIndex.from_tuples([("ABC.NS","Close")]))
+    second=pd.DataFrame([[100.]],index=dates,columns=pd.MultiIndex.from_tuples([("Close","ABC.NS")]))
+    assert extract_symbol_frame(first,"ABC.NS",2).iloc[0]["Close"]==100.
+    assert extract_symbol_frame(second,"ABC.NS",2).iloc[0]["Close"]==100.
