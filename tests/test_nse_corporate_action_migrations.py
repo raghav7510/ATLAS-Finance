@@ -1,0 +1,24 @@
+from pathlib import Path
+
+from scripts.migrate_nse_corporate_actions import _statements
+
+
+def test_migration_statements_are_split_in_order():
+    sql = "CREATE TABLE sample (id INTEGER); CREATE INDEX sample_id ON sample (id);"
+    assert _statements(sql) == [
+        "CREATE TABLE sample (id INTEGER)",
+        "CREATE INDEX sample_id ON sample (id)",
+    ]
+
+
+def test_migration_files_are_ordered_and_cover_identity_schema():
+    root = Path(__file__).resolve().parents[1] / "migrations"
+    files = sorted(root.glob("[0-9][0-9][0-9]_*.sql"))
+    assert [path.name for path in files] == [
+        "001_nse_corporate_actions.sql",
+        "002_nse_security_master_identity.sql",
+    ]
+    second = files[1].read_text(encoding="utf-8")
+    assert "nse_security_master_snapshots" in second
+    assert "identity_candidate_count" in second
+    assert "fk_nse_ca_candidate_security_master" in second
