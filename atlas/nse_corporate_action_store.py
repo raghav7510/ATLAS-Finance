@@ -1,0 +1,178 @@
+"""Idempotent PostgreSQL persistence for raw NSE corporate-action RSS observations."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from hashlib import sha256
+import os
+from typing import Any
+
+
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS nse_corporate_action_ingestion_runs (
+    run_id TEXT PRIMARY KEY,
+    source_url TEXT NOT NULL,
+    retrieved_at TIMESTAMPTZ NOT NULL,
+    http_status INTEGER NOT NULL,
+    payload_sha256 TEXT NOT NULL,
+    payload_bytes BIGINT NOT NULL,
+    item_count INTEGER NOT NULL,
+    http_metadata JSONB NOT NULL,
+    channel_metadata JSONB NOT NULL,
+    raw_payload BYTEA NOT NULL
+);
+CREATE TABLE IF NOT EXISTS nse_corporate_action_observations (
+    observation_id TEXT PRIMARY KEY,
+    source_guid TEXT,
+    source_url TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    item_link TEXT NOT NULL,
+    pub_date_raw TEXT NOT NULL,
+    published_at_utc TIMESTAMPTZ,
+    published_at_local_unqualified TIMESTAMP,
+    published_at_parse_status TEXT NOT NULL,
+    company_name TEXT,
+    ex_date DATE,
+    title_parse_status TEXT NOT NULL,
+    source_fields JSONB NOT NULL,
+    first_seen_at TIMESTAMPTZ NOT NULL,
+    last_seen_at TIMESTAMPTZ NOT NULL,
+    seen_count BIGINT NOT NULL DEFAULT 1,
+    latest_payload_sha256 TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_nse_ca_observations_ex_date
+    ON nse_corporate_action_observations (ex_date);
+CREATE INDEX IF NOT EXISTS idx_nse_ca_observations_company
+    ON nse_corporate_action_observations (company_name);
+CREATE INDEX IF NOT EXISTS idx_nse_ca_runs_retrieved_at
+    ON nse_corporate_action_ingestion_runs (retrieved_at DESC);
+"""
+
+
+def _aware_datetime(value: str) -> datetime:
+    stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if stamp.tzinfo is None:
+        raise ValueError("retrieved_at must include an explicit timezone.")
+    return stamp.astimezone(timezone.utc)
+
+
+def _observation_id(item: dict[str, Any], source_url: str) -> str:
+    guid = str(item.get("guid") or "").strip()
+    identity = f"guid|{source_url}|{guid}" if guid else "|".join(
+        [source_url, item.get("title", ""), item.get("description", ""),
+         item.get("link", ""), item.get("pub_date_raw", "")]
+    )
+    return sha256(identity.encode("utf-8")).hexdigest()
+
+
+def persist_nse_rss_observations(
+    parsed: dict[str, Any],
+    raw_payload: bytes,
+    http_metadata: dict[str, Any],
+    *,
+    database_url: str | None = None,
+) -> dict[str, int | str]:
+    """Persist one fetch and idempotently upsert all feed items in one transaction."""
+    try:
+        import psycopg
+        from psycopg.types.json import Jsonb
+    except ImportError as exc:
+        raise RuntimeError("Install psycopg[binary]>=3.2,<4 to enable PostgreSQL persistence.") from exc
+
+    dsn = database_url or os.environ.get("DATABASE_URL")
+    if not dsn:
+        raise RuntimeError("DATABASE_URL is required; refusing non-durable ingestion.")
+
+    retrieved_at = _aware_datetime(parsed["retrieved_at"])
+    source_url = parsed["source_url"]
+    payload_hash = parsed["payload_sha256"]
+    run_id = sha256(
+        f"{source_url}|{retrieved_at.isoformat()}|{payload_hash}".encode("utf-8")
+    ).hexdigest()
+
+    with psycopg.connect(dsn, connect_timeout=15) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(SCHEMA_SQL)
+            cursor.execute(
+                """
+                INSERT INTO nse_corporate_action_ingestion_runs (
+                    run_id, source_url, retrieved_at, http_status, payload_sha256,
+                    payload_bytes, item_count, http_metadata, channel_metadata, raw_payload
+                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (run_id) DO NOTHING
+                RETURNING run_id
+                """,
+                (
+                    run_id, source_url, retrieved_at, int(http_metadata["status_code"]),
+                    payload_hash, int(parsed["payload_bytes"]), int(parsed["item_count"]),
+                    Jsonb(http_metadata), Jsonb(parsed["channel"]), raw_payload,
+                ),
+            )
+            # Replaying the same payload at the same retrieval timestamp must
+            # not increment observation counters a second time.
+            if cursor.fetchone() is None:
+                return {
+                    "run_id": run_id,
+                    "feed_items": len(parsed["items"]),
+                    "new_observations": 0,
+                    "repeat_observations": 0,
+                    "duplicate_run": 1,
+                }
+
+            inserted = 0
+            updated = 0
+            for item in parsed["items"]:
+                observation_id = _observation_id(item, source_url)
+                pub_utc = item.get("published_at_utc")
+                local_unqualified = item.get("published_at_local_unqualified")
+                ex_date = item.get("ex_date")
+                cursor.execute(
+                    """
+                    INSERT INTO nse_corporate_action_observations (
+                        observation_id, source_guid, source_url, title, description,
+                        item_link, pub_date_raw, published_at_utc,
+                        published_at_local_unqualified, published_at_parse_status,
+                        company_name, ex_date, title_parse_status, source_fields,
+                        first_seen_at, last_seen_at, seen_count, latest_payload_sha256
+                    ) VALUES (
+                        %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,1,%s
+                    )
+                    ON CONFLICT (observation_id) DO UPDATE SET
+                        last_seen_at = EXCLUDED.last_seen_at,
+                        seen_count = nse_corporate_action_observations.seen_count + 1,
+                        latest_payload_sha256 = EXCLUDED.latest_payload_sha256,
+                        title = EXCLUDED.title,
+                        description = EXCLUDED.description,
+                        pub_date_raw = EXCLUDED.pub_date_raw,
+                        published_at_utc = EXCLUDED.published_at_utc,
+                        published_at_local_unqualified = EXCLUDED.published_at_local_unqualified,
+                        published_at_parse_status = EXCLUDED.published_at_parse_status,
+                        company_name = EXCLUDED.company_name,
+                        ex_date = EXCLUDED.ex_date,
+                        title_parse_status = EXCLUDED.title_parse_status,
+                        source_fields = EXCLUDED.source_fields
+                    RETURNING (xmax = 0) AS inserted
+                    """,
+                    (
+                        observation_id, item.get("guid") or None, source_url,
+                        item.get("title", ""), item.get("description", ""),
+                        item.get("link", ""), item.get("pub_date_raw", ""),
+                        pub_utc, local_unqualified, item.get("published_at_parse_status", "unparsed"),
+                        item.get("company_name"), ex_date, item.get("title_parse_status", "unparsed"),
+                        Jsonb(item.get("source_fields", {})), retrieved_at, retrieved_at,
+                        payload_hash,
+                    ),
+                )
+                result = cursor.fetchone()
+                if result and result[0]:
+                    inserted += 1
+                else:
+                    updated += 1
+
+    return {
+        "run_id": run_id,
+        "feed_items": len(parsed["items"]),
+        "new_observations": inserted,
+        "repeat_observations": updated,
+    }
