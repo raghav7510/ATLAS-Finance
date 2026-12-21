@@ -8,6 +8,7 @@ import streamlit as st
 
 from atlas.market_data import MarketDataError, YahooFinanceProvider, latest_raw_close_prices
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
+from atlas.quote_coverage import quote_coverage_summary
 from atlas.market_analytics import market_breadth, sector_performance
 from atlas.technical import calculate_indicators
 from atlas.fundamentals import FundamentalsError, YahooFundamentalsProvider, calculate_fundamental_metrics
@@ -423,7 +424,17 @@ if page=="Home":
         universe_status=str(quotes["Universe"].iloc[0]) if "Universe" in quotes.columns and not quotes.empty else "Universe status unavailable"
         universe_name="NIFTY 500" if universe_status.startswith("NIFTY 500") else "NIFTY 50"
         usable=quotes[~quotes["Instrument"].isin(["NIFTY 50","BANK NIFTY","SENSEX"])].copy()
-        usable["Status"]=np.where(usable.Price.notna(),"Quote available","Unavailable")
+        usable["Status"]=usable["Instrument"].map(
+            lambda symbol: (
+                "Quote unavailable"
+                if str(symbol).strip().upper() in set(coverage["missing_symbols"])
+                else "Quote available · fresh"
+                if str(symbol).strip().upper() in set(coverage["fresh_symbols"])
+                else "Quote available · stale"
+                if str(symbol).strip().upper() in set(coverage["stale_symbols"])
+                else "Quote available · invalid timestamp"
+            )
+        )
         usable=usable.sort_values("Change %",ascending=False,na_position="last")
         q1,q2,q3,q4=st.columns(4)
         universe_count=len(usable)
