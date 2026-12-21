@@ -607,3 +607,32 @@ def list_holdings_snapshots(*, user_id: str, database_url: str | None = None) ->
         columns="snapshot_id, account_id, broker_name, file_sha256, as_of_date, holdings, validation_issues, created_at",
         database_url=database_url,
     )
+
+def list_statement_rows(
+    *, user_id: str, batch_id: str, database_url: str | None = None,
+) -> pd.DataFrame:
+    subject, dsn = _validate_identity(user_id, database_url)
+    from uuid import UUID
+    try:
+        batch_uuid = UUID(str(batch_id))
+        import psycopg
+    except (ValueError, TypeError) as exc:
+        raise PortfolioStoreError("batch_id must be a valid UUID.") from exc
+    except ImportError as exc:
+        raise PortfolioStoreError("Install psycopg[binary]>=3.2,<4.") from exc
+    with psycopg.connect(dsn, connect_timeout=15) as connection:
+        with connection.cursor() as cursor:
+            _set_tenant(cursor, subject)
+            cursor.execute(
+                """
+                SELECT source_row_number, reconciliation_status,
+                       matched_transaction_id, issue, raw_row
+                FROM atlas_portfolio_statement_rows
+                WHERE user_id=%s AND batch_id=%s
+                ORDER BY source_row_number
+                """,
+                (subject, batch_uuid),
+            )
+            rows = cursor.fetchall()
+            names = [column.name for column in cursor.description]
+    return pd.DataFrame(rows, columns=names)
