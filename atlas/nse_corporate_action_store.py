@@ -55,6 +55,16 @@ def persist_nse_rss_observations(
     payload_hash = parsed["payload_sha256"]
     master_hash = str(security_master_metadata["payload_sha256"])
     master_retrieved_at = _aware_datetime(security_master_metadata["retrieved_at"])
+    if sha256(raw_payload).hexdigest() != payload_hash:
+        raise ValueError("RSS payload hash does not match parsed metadata.")
+    if len(raw_payload) != int(parsed["payload_bytes"]):
+        raise ValueError("RSS payload size does not match parsed metadata.")
+    if sha256(security_master_raw_payload).hexdigest() != master_hash:
+        raise ValueError("Security-master payload hash does not match parsed metadata.")
+    if len(security_master_raw_payload) != int(security_master_metadata["payload_bytes"]):
+        raise ValueError("Security-master payload size does not match metadata.")
+    if len(security_master) != int(security_master_metadata["row_count"]):
+        raise ValueError("Security-master row count does not match metadata.")
     resolved_items = resolve_nse_rss_identity(parsed["items"], security_master)
     run_id = sha256(
         f"{source_url}|{retrieved_at.isoformat()}|{payload_hash}|{master_hash}".encode("utf-8")
