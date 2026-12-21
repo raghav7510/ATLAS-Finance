@@ -13,8 +13,9 @@ The job:
 6. Retains unresolved and ambiguous identities without guessing.
 7. Normalizes explicit event terms and persists candidates with the exact security-master payload hash used for identity resolution.
 8. Exposes a database-backed adapter that loads only normalized, identity-resolved exchange events into the provider reconciliation engine.
-9. Runs a read-only post-ingestion health check for RSS freshness, security-master freshness, identity resolution and manual-review counts.
-10. Uploads short-retention execution evidence for troubleshooting.
+9. Runs a daily post-market Yahoo Finance cross-check for symbols with resolved NSE events, preserving provider observations, retrieval provenance, coverage failures and reconciliation results in PostgreSQL.
+10. Runs a read-only post-ingestion health check for RSS freshness, security-master freshness, identity resolution and manual-review counts.
+11. Uploads short-retention execution evidence for troubleshooting.
 
 ## Required one-time configuration
 
