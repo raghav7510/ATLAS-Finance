@@ -8,6 +8,30 @@ from pathlib import Path
 from atlas.corporate_action_pipeline import run_yahoo_nse_corporate_action_reconciliation
 
 
+CRITICAL_REVIEW_STATUSES = {
+    "value_mismatch",
+    "ambiguous_exchange",
+    "ambiguous_provider",
+    "unverified_identity",
+}
+
+
+def reconciliation_exit_code(report: dict) -> int:
+    """Fail the scheduled job on missing provider coverage or critical exceptions."""
+    if report.get("provider_coverage_status") in {"unavailable", "partial"}:
+        return 2
+    status_counts = report.get("status_counts") or {}
+    critical = {
+        status: int(count)
+        for status, count in status_counts.items()
+        if status in CRITICAL_REVIEW_STATUSES and int(count) > 0
+    }
+    if critical:
+        print(f"::error::Corporate-action reconciliation requires review: {critical}")
+        return 3
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lookback-days", type=int, default=365)
@@ -31,7 +55,7 @@ def main() -> int:
         encoding="utf-8",
     )
     print(json.dumps(report, indent=2, ensure_ascii=False, default=str))
-    return 2 if report["provider_coverage_status"] in {"unavailable", "partial"} else 0
+    return reconciliation_exit_code(report)
 
 
 if __name__ == "__main__":
