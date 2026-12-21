@@ -128,26 +128,50 @@ CREATE TABLE IF NOT EXISTS atlas_research_notes (
     UNIQUE (user_id, symbol, title)
 );
 
-DO $atlas$
-DECLARE
-    table_name TEXT;
-BEGIN
-    FOREACH table_name IN ARRAY ARRAY[
-        'atlas_portfolio_accounts',
-        'atlas_portfolio_import_batches',
-        'atlas_portfolio_transactions',
-        'atlas_portfolio_statement_rows',
-        'atlas_saved_watchlists',
-        'atlas_saved_scans',
-        'atlas_user_alerts',
-        'atlas_research_notes'
-    ] LOOP
-        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', table_name);
-        EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', table_name);
-        EXECUTE format(
-            'CREATE POLICY %I ON %I USING (user_id = current_setting(''atlas.user_id'', true)) WITH CHECK (user_id = current_setting(''atlas.user_id'', true))',
-            table_name || '_tenant_isolation',
-            table_name
-        );
-    END LOOP;
-END $atlas$;
+ALTER TABLE atlas_portfolio_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE atlas_portfolio_accounts FORCE ROW LEVEL SECURITY;
+CREATE POLICY atlas_portfolio_accounts_tenant_isolation ON atlas_portfolio_accounts
+    USING (user_id = current_setting('atlas.user_id', true))
+    WITH CHECK (user_id = current_setting('atlas.user_id', true));
+
+ALTER TABLE atlas_portfolio_import_batches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE atlas_portfolio_import_batches FORCE ROW LEVEL SECURITY;
+CREATE POLICY atlas_portfolio_import_batches_tenant_isolation ON atlas_portfolio_import_batches
+    USING (user_id = current_setting('atlas.user_id', true))
+    WITH CHECK (user_id = current_setting('atlas.user_id', true));
+
+ALTER TABLE atlas_portfolio_transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE atlas_portfolio_transactions FORCE ROW LEVEL SECURITY;
+CREATE POLICY atlas_portfolio_transactions_tenant_isolation ON atlas_portfolio_transactions
+    USING (user_id = current_setting('atlas.user_id', true))
+    WITH CHECK (user_id = current_setting('atlas.user_id', true));
+
+ALTER TABLE atlas_portfolio_statement_rows ENABLE ROW LEVEL SECURITY;
+ALTER TABLE atlas_portfolio_statement_rows FORCE ROW LEVEL SECURITY;
+CREATE POLICY atlas_portfolio_statement_rows_tenant_isolation ON atlas_portfolio_statement_rows
+    USING (user_id = current_setting('atlas.user_id', true))
+    WITH CHECK (user_id = current_setting('atlas.user_id', true));
+
+ALTER TABLE atlas_saved_watchlists ENABLE ROW LEVEL SECURITY;
+ALTER TABLE atlas_saved_watchlists FORCE ROW LEVEL SECURITY;
+CREATE POLICY atlas_saved_watchlists_tenant_isolation ON atlas_saved_watchlists
+    USING (user_id = current_setting('atlas.user_id', true))
+    WITH CHECK (user_id = current_setting('atlas.user_id', true));
+
+ALTER TABLE atlas_saved_scans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE atlas_saved_scans FORCE ROW LEVEL SECURITY;
+CREATE POLICY atlas_saved_scans_tenant_isolation ON atlas_saved_scans
+    USING (user_id = current_setting('atlas.user_id', true))
+    WITH CHECK (user_id = current_setting('atlas.user_id', true));
+
+ALTER TABLE atlas_user_alerts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE atlas_user_alerts FORCE ROW LEVEL SECURITY;
+CREATE POLICY atlas_user_alerts_tenant_isolation ON atlas_user_alerts
+    USING (user_id = current_setting('atlas.user_id', true))
+    WITH CHECK (user_id = current_setting('atlas.user_id', true));
+
+ALTER TABLE atlas_research_notes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE atlas_research_notes FORCE ROW LEVEL SECURITY;
+CREATE POLICY atlas_research_notes_tenant_isolation ON atlas_research_notes
+    USING (user_id = current_setting('atlas.user_id', true))
+    WITH CHECK (user_id = current_setting('atlas.user_id', true));
