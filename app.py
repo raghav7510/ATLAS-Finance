@@ -234,20 +234,31 @@ def fetch_market_quotes():
         fast_close=fast.frame["close"].dropna() if fast is not None else pd.Series(dtype=float)
         slow_close=slow.frame["close"].dropna() if slow is not None else pd.Series(dtype=float)
         if len(fast_close)>=2:
+            selected=fast
             last=float(fast_close.iloc[-1]); stamp=fast_close.index[-1]
             feed="Yahoo Finance · 5-minute interval · third-party"
             base=float(slow_close.iloc[-2]) if len(slow_close)>=2 else float(fast_close.iloc[-2])
         elif len(slow_close)>=1:
+            selected=slow
             last=float(slow_close.iloc[-1]); stamp=slow_close.index[-1]
             feed="Yahoo Finance · daily · third-party"
             base=float(slow_close.iloc[-2]) if len(slow_close)>=2 else last
         else:
-            records.append({"Instrument":name,"Price":np.nan,"Change":np.nan,"Change %":np.nan,"As of":pd.NaT,"Feed":"Unavailable","Provider":"Yahoo Finance","Data status":"Unavailable","Exchange authorised":False,"Universe":universe_status,"Sector":sector_by_symbol.get(name,"Unclassified")})
+            records.append({
+                "Instrument":name,"Price":np.nan,"Change":np.nan,"Change %":np.nan,
+                "As of":pd.NaT,"Feed":"Unavailable","Provider":"Yahoo Finance",
+                "Yahoo ticker":None,"Ticker route":"Unavailable",
+                "Data status":"Unavailable","Exchange authorised":False,
+                "Universe":universe_status,"Sector":sector_by_symbol.get(name,"Unclassified"),
+            })
             continue
+        source_ticker=selected.symbol
+        route_status="Verified alias" if source_ticker != ticker else "Primary"
         records.append({
             "Instrument":name,"Price":last,"Change":last-base,
             "Change %":(last/base-1)*100 if base else np.nan,
             "As of":stamp,"Feed":feed,"Provider":"Yahoo Finance",
+            "Yahoo ticker":source_ticker,"Ticker route":route_status,
             "Data status":"Third-party; delayed/EOD or intraday interval, not guaranteed real-time",
             "Exchange authorised":False,"Universe":universe_status,
             "Sector":sector_by_symbol.get(name,"Unclassified"),
@@ -452,7 +463,7 @@ if page=="Home":
                 st.plotly_chart(fig,use_container_width=True)
             else: st.info("Constituent changes are not available from the provider right now.")
         with tab2:
-            st.dataframe(usable[["Instrument","Price","Change","Change %","As of","Status","Feed"]].style.format({"Price":"₹{:,.2f}","Change":"{:+,.2f}","Change %":"{:+.2f}%"}),use_container_width=True,hide_index=True)
+            st.dataframe(usable[["Instrument","Price","Change","Change %","As of","Status","Feed","Yahoo ticker","Ticker route"]].style.format({"Price":"₹{:,.2f}","Change":"{:+,.2f}","Change %":"{:+.2f}%"}),use_container_width=True,hide_index=True)
         with tab3:
             valid=usable.dropna(subset=["Change %"])
             if not valid.empty:
