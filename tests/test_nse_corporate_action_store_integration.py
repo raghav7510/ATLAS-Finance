@@ -143,3 +143,15 @@ def test_unmatched_identity_is_persisted_as_unresolved(database_url):
         with connection.cursor() as cursor:
             cursor.execute("SELECT symbol, isin, identity_status FROM nse_corporate_action_event_candidates")
             assert cursor.fetchone() == (None, None, "unresolved_no_exact_master_match")
+
+
+def test_rejects_payload_hash_mismatch_before_persistence(database_url):
+    parsed, raw, http, master, master_meta = sample_inputs()
+    parsed["payload_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="RSS payload hash"):
+        persist_nse_rss_observations(
+            parsed, raw, http, security_master=master,
+            security_master_metadata=master_meta,
+            security_master_raw_payload=b"stable-master-snapshot",
+            database_url=database_url,
+        )
