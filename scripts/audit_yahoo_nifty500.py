@@ -12,7 +12,7 @@ import yfinance as yf
 
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
-from atlas.provider_audit import classify_observation, extract_symbol_frame, alternate_yahoo_tickers
+from atlas.provider_audit import classify_observation, extract_symbol_frame, alternate_yahoo_tickers, resolved_observation_status
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
 
 def main():
@@ -75,9 +75,11 @@ def main():
                         fallback_status="request_error"
                         fallback_error=f"{type(exc).__name__}: {exc}"
                         fallback_ticker=candidate
+            resolved_status=resolved_observation_status(result["status"],fallback_status)
             records.append({
                 "symbol":symbol,"yahoo_ticker":ticker,**result,
                 "direct_fallback_status":fallback_status,
+                "resolved_status":resolved_status,
                 "direct_fallback_ticker":fallback_ticker,
                 "direct_fallback_price":fallback_price,
                 "direct_fallback_as_of":fallback_as_of,
@@ -96,6 +98,8 @@ def main():
     frame.to_csv(csv_path,index=False)
     counts=Counter(frame["status"].tolist())
     available=counts["available_fresh"]+counts["available_stale"]
+    resolved_counts=Counter(frame["resolved_status"].tolist())
+    resolved_available=resolved_counts["available_fresh"]+resolved_counts["available_stale"]
     fallback_attempted=int(frame["direct_fallback_status"].ne("not_run").sum())
     fallback_recovered=int(frame["direct_fallback_status"].isin(["available_fresh","available_stale"]).sum())
     summary={
@@ -108,6 +112,12 @@ def main():
         "invalid_timestamp":counts["invalid_timestamp"],"batch_errors":counts["batch_error"],
         "coverage_pct":round(available/len(symbols)*100,2) if symbols else 0.0,
         "freshness_pct":round(counts["available_fresh"]/len(symbols)*100,2) if symbols else 0.0,
+        "resolved_status_counts":dict(sorted(resolved_counts.items())),
+        "resolved_available":resolved_available,
+        "resolved_fresh":resolved_counts["available_fresh"],
+        "resolved_stale":resolved_counts["available_stale"],
+        "resolved_coverage_pct":round(resolved_available/len(symbols)*100,2) if symbols else 0.0,
+        "resolved_freshness_pct":round(resolved_counts["available_fresh"]/len(symbols)*100,2) if symbols else 0.0,
         "direct_fallback_attempted":fallback_attempted,
         "direct_fallback_recovered":fallback_recovered,
         "direct_fallback_unrecovered":fallback_attempted-fallback_recovered,

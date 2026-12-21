@@ -46,3 +46,13 @@ def extract_symbol_frame(raw: pd.DataFrame, ticker: str, batch_size: int):
 def alternate_yahoo_tickers(symbol: str) -> tuple[str, ...]:
     """Compatibility wrapper backed by the central instrument routing registry."""
     return yahoo_instrument_route(symbol).fallback_tickers
+
+
+def resolved_observation_status(primary_status: str, fallback_status: str) -> str:
+    """Return the usable primary status, else a successful verified fallback status."""
+    successful = {"available_fresh", "available_stale"}
+    if primary_status in successful:
+        return primary_status
+    if fallback_status in successful:
+        return fallback_status
+    return primary_status
