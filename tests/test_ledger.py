@@ -2,6 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from atlas.corporate_action_accounting import CorporateActionAccountingError
+
 from atlas.ledger import (
     LedgerError,
     normalise_ledger,
