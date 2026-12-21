@@ -47,3 +47,15 @@ def test_resolved_status_uses_successful_verified_fallback():
 def test_resolved_status_does_not_hide_unresolved_primary_failure():
     assert resolved_observation_status("invalid_price", "missing") == "invalid_price"
     assert resolved_observation_status("batch_error", "request_error") == "batch_error"
+
+
+def test_audit_reports_exchange_local_timestamp_not_previous_utc_date():
+    now = datetime(2026, 12, 21, 18, 46, tzinfo=timezone.utc)
+    # 18:30 UTC is midnight on the next date in India.
+    frame = pd.DataFrame(
+        {"Close": [105.67]},
+        index=pd.DatetimeIndex(["2026-12-17 18:30:00+00:00"]),
+    )
+    result = classify_observation(frame, evaluated_at=now, max_age_days=5)
+    assert result["as_of"] == "2026-12-18T00:00:00+05:30"
+    assert result["status"] == "available_fresh"
