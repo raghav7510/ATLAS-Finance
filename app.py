@@ -438,16 +438,21 @@ if page=="Home":
         universe_status=str(quotes["Universe"].iloc[0]) if "Universe" in quotes.columns and not quotes.empty else "Universe status unavailable"
         universe_name="NIFTY 500" if universe_status.startswith("NIFTY 500") else "NIFTY 50"
         usable=quotes[~quotes["Instrument"].isin(["NIFTY 50","BANK NIFTY","SENSEX"])].copy()
+        coverage=quote_coverage_summary(quotes)
+        missing_symbols=set(coverage["missing_symbols"])
+        session_fresh_symbols=set(coverage["session_fresh_symbols"])
+        session_stale_symbols=set(coverage["session_stale_symbols"])
+        session_invalid_symbols=set(coverage["session_invalid_symbols"])
         usable["Status"]=usable["Instrument"].map(
             lambda symbol: (
                 "Quote unavailable"
-                if str(symbol).strip().upper() in set(coverage["missing_symbols"])
+                if str(symbol).strip().upper() in missing_symbols
                 else "Quote available · fresh"
-                if str(symbol).strip().upper() in set(coverage["session_fresh_symbols"])
+                if str(symbol).strip().upper() in session_fresh_symbols
                 else "Quote available · stale"
-                if str(symbol).strip().upper() in set(coverage["session_stale_symbols"])
+                if str(symbol).strip().upper() in session_stale_symbols
                 else "Quote available · invalid timestamp"
-                if str(symbol).strip().upper() in set(coverage["session_invalid_symbols"])
+                if str(symbol).strip().upper() in session_invalid_symbols
                 else "Quote available · freshness unknown"
             )
         )
