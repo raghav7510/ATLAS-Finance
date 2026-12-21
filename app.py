@@ -291,7 +291,7 @@ def fetch_market_quotes():
         universe_status=f"NIFTY 500 snapshot invalid · {exc}"
 
     provider=YahooFinanceProvider()
-    # Intraday requests remain limited to the 50 largest members in the
+    # Intraday requests remain limited to a bounded 50-symbol subset of the
     # validated membership file. The full reconciled universe uses daily bars.
     intraday_instruments=dict(INDEX_SYMBOLS+[(s,t) for s,t in NIFTY_UNIVERSE[:50]])
     daily_instruments=dict(mapping)
@@ -1294,7 +1294,7 @@ elif page=="Portfolio Review":
                         ledger_result=replace(ledger_result,positions=_positions,open_lots=_all_lots)
                         corporate_dividends=_adjustment["dividend_entitlements"]
                         st.caption(
-                            f"Applied {_adjustment['applied_event_ids'].__len__()} verified NSE corporate-action "
+                            f"Applied {len(_adjustment['applied_event_ids'])} verified NSE corporate-action "
                             "events to identified FIFO lots. Unresolved ISINs were not adjusted."
                         )
                         if not corporate_dividends.empty:
