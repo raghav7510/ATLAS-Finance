@@ -36,6 +36,7 @@ def persist_nse_rss_observations(
     *,
     security_master,
     security_master_metadata: dict[str, Any],
+    security_master_raw_payload: bytes,
     database_url: str | None = None,
 ) -> dict[str, int | str]:
     """Persist source and validated master snapshots, then resolve identities exactly."""
@@ -98,14 +99,16 @@ def persist_nse_rss_observations(
             cursor.execute(
                 """
                 INSERT INTO nse_security_master_snapshots (
-                    payload_sha256, source_url, retrieved_at, payload_bytes, row_count, metadata
-                ) VALUES (%s,%s,%s,%s,%s,%s)
-                ON CONFLICT (payload_sha256) DO NOTHING
+                    payload_sha256, source_url, retrieved_at, payload_bytes, row_count, metadata, raw_payload
+                ) VALUES (%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (payload_sha256) DO UPDATE SET
+                    raw_payload = COALESCE(nse_security_master_snapshots.raw_payload, EXCLUDED.raw_payload)
                 """,
                 (
                     master_hash, security_master_metadata["source_url"], master_retrieved_at,
                     int(security_master_metadata["payload_bytes"]),
                     int(security_master_metadata["row_count"]), Jsonb(security_master_metadata),
+                    security_master_raw_payload,
                 ),
             )
             cursor.executemany(
