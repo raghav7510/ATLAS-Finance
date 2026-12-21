@@ -3,12 +3,9 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from hashlib import sha256
-import json
 import os
 from typing import Any
 
-import psycopg
-from psycopg.types.json import Jsonb
 
 
 SCHEMA_SQL = """
@@ -77,6 +74,12 @@ def persist_nse_rss_observations(
     database_url: str | None = None,
 ) -> dict[str, int | str]:
     """Persist one fetch and idempotently upsert all feed items in one transaction."""
+    try:
+        import psycopg
+        from psycopg.types.json import Jsonb
+    except ImportError as exc:
+        raise RuntimeError("Install psycopg[binary]>=3.2,<4 to enable PostgreSQL persistence.") from exc
+
     dsn = database_url or os.environ.get("DATABASE_URL")
     if not dsn:
         raise RuntimeError("DATABASE_URL is required; refusing non-durable ingestion.")
