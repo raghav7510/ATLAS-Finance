@@ -6,7 +6,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from atlas.market_data import MarketDataError, YahooFinanceProvider, latest_raw_close_prices, adjusted_close_series
+from atlas.market_data import MarketDataError, YahooFinanceProvider, latest_raw_close_prices, adjusted_close_series, corporate_action_events
 from atlas.instrument_mapping import fetch_mapped_batch_history, fetch_mapped_history, yahoo_route_label
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
 from atlas.quote_coverage import quote_coverage_summary
@@ -645,6 +645,20 @@ elif page=="Stock Intelligence":
             with k3: metric("MACD",f"{latest['macd']:.2f}" if pd.notna(latest["macd"]) else "Warming up","12 / 26 EMA spread")
             with k4: metric("ATR · 14",f"{latest['atr_14']:.2f}" if pd.notna(latest["atr_14"]) else "Warming up","Absolute volatility")
             st.caption(f"Instrument: {selected} ({ticker}) · Provider: {history.provenance.provider} · Latest observation: {history.provenance.as_of} · Retrieved: {history.provenance.retrieved_at}")
+            with st.expander("Corporate-action observations",expanded=False):
+                try:
+                    action_events=corporate_action_events(frame)
+                    if action_events.empty:
+                        st.info("The provider explicitly reported no dividend or split events in this historical window. This is provider-reported coverage, not independent exchange verification.")
+                    else:
+                        st.dataframe(action_events.rename(columns={
+                            "date":"Ex-date / observation date",
+                            "event_type":"Event",
+                            "value":"Provider-reported value",
+                        }),use_container_width=True,hide_index=True)
+                        st.caption("Source: Yahoo Finance provider action fields. Events are not independently reconciled against NSE/BSE corporate-action announcements.")
+                except MarketDataError as action_error:
+                    st.warning(str(action_error))
             chart_data=frame.join(indicators.drop(columns=["close"]),how="left")
             fig=go.Figure()
             fig.add_trace(go.Candlestick(
