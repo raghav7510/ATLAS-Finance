@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+from hashlib import sha256
+import os
+
+import pandas as pd
+import pytest
+
+from atlas.nse_corporate_action_store import persist_nse_rss_observations
+from scripts.migrate_nse_corporate_actions import apply_migrations
+
+
+@pytest.fixture
+def database_url():
+    value = os.environ.get("ATLAS_TEST_DATABASE_URL")
+    if not value:
+        pytest.skip("ATLAS_TEST_DATABASE_URL is not configured.")
+    pytest.importorskip("psycopg")
+    apply_migrations(value)
+    import psycopg
+    with psycopg.connect(value) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                TRUNCATE nse_corporate_action_event_candidates,
+                         nse_corporate_action_observations,
+                         nse_corporate_action_ingestion_runs,
+                         nse_security_master_instruments,
+                         nse_security_master_snapshots
+                CASCADE
+                """
+            )
+    return value
+
+
+def sample_inputs(retrieved_at="2026-12-22T10:00:00+05:30", company="Alpha Industries Limited"):
+    raw = b"<rss>sample</rss>"
+    master_payload = b"stable-master-snapshot"
+    master = pd.DataFrame([{
+        "company_name": "Alpha Industries Limited",
+        "symbol": "ALPHA",
+        "series": "EQ",
+        "isin": "INE000A01011",
+    }])
+    item = {
+        "guid": "https://nse.example/item/1",
+        "title": f"{company} - Ex-Date: 24-Dec-2026",
+        "description": "INTERIM DIVIDEND - RS 5 PER SHARE",
+        "link": "https://nse.example/item/1",
+        "pub_date_raw": "Mon, 21 Dec 2026 10:00:00 +0530",
+        "published_at_utc": "2026-12-21T04:30:00+00:00",
+        "published_at_local_unqualified": None,
+        "published_at_parse_status": "timezone_aware",
+        "company_name": company,
+        "ex_date": "2026-12-24",
+        "title_parse_status": "parsed",
+        "source_fields": {"series": "EQ", "purpose": "INTERIM DIVIDEND - RS 5 PER SHARE"},
+    }
+    parsed = {
+        "source_url": "https://nse.example/rss",
+        "retrieved_at": retrieved_at,
+        "payload_sha256": sha256(raw).hexdigest(),
+        "payload_bytes": len(raw),
+        "item_count": 1,
+        "items": [item],
+        "channel": {"title": "NSE test feed"},
+    }
+    master_metadata = {
+        "source_url": "https://nse.example/master.csv",
+        "retrieved_at": retrieved_at,
+        "payload_sha256": sha256(master_payload).hexdigest(),
+        "payload_bytes": len(master_payload),
+        "row_count": 1,
+    }
+    http_metadata = {"status_code": 200, "content_type": "application/xml"}
+    return parsed, raw, http_metadata, master, master_metadata
+
+
+def test_persists_exact_identity_and_normalized_event(database_url):
+    parsed, raw, http, master, master_meta = sample_inputs()
+    result = persist_nse_rss_observations(
+        parsed, raw, http, security_master=master,
+        security_master_metadata=master_meta, database_url=database_url,
+    )
+    assert result["new_observations"] == 1
+    assert result["resolved_identities"] == 1
+    import psycopg
+    with psycopg.connect(database_url) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT symbol, isin, event_type, value, identity_status,
+                       identity_match_method, identity_candidate_count,
+                       security_master_sha256
+                FROM nse_corporate_action_event_candidates
+                """
+            )
+            row = cursor.fetchone()
+    assert row == (
+        "ALPHA", "INE000A01011", "dividend", 5,
+        "resolved_exact_name_series",
+        "exact_normalized_company_name_and_series", 1,
+        master_meta["payload_sha256"],
+    )
+
+
+def test_replay_of_same_run_is_idempotent(database_url):
+    parsed, raw, http, master, master_meta = sample_inputs()
+    first = persist_nse_rss_observations(
+        parsed, raw, http, security_master=master,
+        security_master_metadata=master_meta, database_url=database_url,
+    )
+    replay = persist_nse_rss_observations(
+        parsed, raw, http, security_master=master,
+        security_master_metadata=master_meta, database_url=database_url,
+    )
+    assert first["new_observations"] == 1
+    assert replay["duplicate_run"] == 1
+    import psycopg
+    with psycopg.connect(database_url) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*), MAX(seen_count) FROM nse_corporate_action_observations")
+            assert cursor.fetchone() == (1, 1)
+
+
+def test_unmatched_identity_is_persisted_as_unresolved(database_url):
+    parsed, raw, http, master, master_meta = sample_inputs(company="Alpha Industry Ltd")
+    result = persist_nse_rss_observations(
+        parsed, raw, http, security_master=master,
+        security_master_metadata=master_meta, database_url=database_url,
+    )
+    assert result["resolved_identities"] == 0
+    import psycopg
+    with psycopg.connect(database_url) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT symbol, isin, identity_status FROM nse_corporate_action_event_candidates")
+            assert cursor.fetchone() == (None, None, "unresolved_no_exact_master_match")
