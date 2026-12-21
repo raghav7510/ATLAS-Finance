@@ -2,6 +2,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from html import escape as html_escape
 import hashlib
+import json
 import os
 import numpy as np
 import pandas as pd
@@ -22,7 +23,12 @@ from atlas.financial_sector import calculate_bank_metrics, calculate_nbfc_metric
 from atlas.operating_metrics import normalise_operating_metrics, latest_observations, comparable_observations, OperatingMetricError
 from atlas.ledger import LedgerError, portfolio_valuation, process_ledger, xirr
 from atlas.auth import authentication_required, authenticated_subject
-from atlas.portfolio_store import PortfolioStoreError, persist_ledger_import
+from atlas.portfolio_store import (
+    PortfolioStoreError, persist_ledger_import, save_watchlist, save_scan,
+    save_alert, save_research_note, list_watchlists, list_saved_scans,
+    list_alerts, list_research_notes, record_alert_evaluation,
+)
+from atlas.alerts import AlertEvaluationError, evaluate_price_alert
 from atlas.scanner import scan_technical_universe
 
 st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
@@ -162,6 +168,30 @@ def fetch_portfolio_history(symbols):
     result.attrs["excluded_symbols"]=excluded
     result.attrs["requested_symbols"]=list(requested)
     return result
+
+
+@st.cache_data(ttl=300,show_spinner=False)
+def fetch_alert_observations(symbols):
+    requested={str(symbol).strip().upper():str(symbol).strip().upper() for symbol in symbols if str(symbol).strip()}
+    histories=fetch_mapped_batch_history(
+        YahooFinanceProvider(), requested, period="5d", interval="1d", batch_size=50
+    )
+    observations={}
+    for symbol, history in histories.items():
+        close=pd.to_numeric(history.frame["close"],errors="coerce").dropna()
+        if close.empty:
+            continue
+        prior=float(close.iloc[-2]) if len(close)>=2 else np.nan
+        last=float(close.iloc[-1])
+        observations[symbol]={
+            "price":last,
+            "daily_change_pct":(last/prior-1)*100 if pd.notna(prior) and prior>0 else np.nan,
+            "as_of":pd.Timestamp(close.index[-1]).isoformat(),
+            "provider":history.provenance.provider,
+            "data_status":history.provenance.data_status,
+            "exchange_authorised":history.provenance.is_exchange_authorised,
+        }
+    return observations
 
 
 @st.cache_data(ttl=900,show_spinner=False)
@@ -408,8 +438,8 @@ if "atlas_page" not in st.session_state: st.session_state.atlas_page="Home"
 
 # Header and real navigation
 st.markdown('<div class="brandbar"><div class="brand"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4 35 20 20 36 5 20Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M20 11 28 20 20 29 12 20Z" fill="currentColor" opacity=".95"/><circle cx="20" cy="20" r="2.3" fill="#0b0f16"/></svg></span>ATLAS <small>FINANCE</small></div><div class="meta"><span class="status-dot"></span>THIRD-PARTY DATA &nbsp; / &nbsp; INDIA EQUITIES</div></div>',unsafe_allow_html=True)
-pages=["Home","Stock Intelligence","Fundamental Intelligence","Fundamental Screener","Market Scanners","Portfolio Review","Services","About"]
-navcols=st.columns([0.8,1.0,1.25,1.2,1.0,1.0,0.7,0.7])
+pages=["Home","Stock Intelligence","Fundamental Intelligence","Fundamental Screener","Market Scanners","Portfolio Review","Research Workspace","Services","About"]
+navcols=st.columns([0.8,1.0,1.25,1.2,1.0,1.0,1.2,0.7,0.7])
 for col,p in zip(navcols,pages):
     with col:
         if st.button(p,key="nav_"+p,use_container_width=True,type="primary" if st.session_state.atlas_page==p else "secondary"):
@@ -1467,6 +1497,129 @@ elif page=="Portfolio Review":
             st.rerun()
         st.markdown('<div class="smallnote">Market values use the uploaded statement. Historical risk is calculated only where provider price history is available; unavailable symbols are explicitly excluded and coverage is shown.</div>',unsafe_allow_html=True)
     
+
+elif page=="Research Workspace":
+    hero("PRIVATE RESEARCH WORKSPACE","Save your process. <em>Keep your evidence.</em>","Private watchlists, reproducible scan configurations, EOD price alerts and research notes. All saved objects are scoped to your authenticated account.")
+    if not AUTHENTICATED_USER_ID:
+        st.info("Sign in is required. Set ATLAS_REQUIRE_AUTH=true and configure Streamlit OIDC before using private research storage.")
+    elif not os.getenv("ATLAS_APP_DATABASE_URL"):
+        st.warning("Private storage is not configured. Set ATLAS_APP_DATABASE_URL and apply migration 006 before saving.")
+    else:
+        tab_watch, tab_scans, tab_alerts, tab_notes = st.tabs(["Watchlists","Saved scans","Price alerts","Research notes"])
+        with tab_watch:
+            heading("Private watchlists","Save up to 500 validated NIFTY 500 symbols per watchlist.")
+            watch_name=st.text_input("Watchlist name",key="atlas_watchlist_name")
+            watch_symbols=st.text_area("Symbols (comma or newline separated)",key="atlas_watchlist_symbols")
+            if st.button("Save watchlist",key="atlas_save_watchlist",type="primary"):
+                symbols=list(dict.fromkeys(x.strip().upper() for x in watch_symbols.replace(",", "\\n").splitlines() if x.strip()))
+                allowed={symbol for symbol,_ in NIFTY_UNIVERSE}
+                invalid=[symbol for symbol in symbols if symbol not in allowed]
+                if invalid:
+                    st.error("Unknown or unreconciled NIFTY 500 symbols: "+", ".join(invalid[:20]))
+                else:
+                    try:
+                        watch_id=save_watchlist(user_id=AUTHENTICATED_USER_ID,name=watch_name,symbols=symbols)
+                        st.success(f"Saved watchlist {watch_id}.")
+                    except Exception as exc: st.error(f"Could not save watchlist: {exc}")
+            try:
+                saved_watchlists=list_watchlists(user_id=AUTHENTICATED_USER_ID)
+                if not saved_watchlists.empty:
+                    st.dataframe(saved_watchlists,use_container_width=True,hide_index=True)
+                else: st.caption("No saved watchlists yet.")
+            except Exception as exc: st.error(f"Could not load saved watchlists: {exc}")
+
+        with tab_scans:
+            heading("Reproducible scan configurations","Store filter definitions, universe and analysis parameters; results are not frozen as current market facts.")
+            scan_name=st.text_input("Scan name",key="atlas_scan_name")
+            scan_type=st.selectbox("Scan type",["fundamental","technical","sector","custom"],key="atlas_scan_type")
+            scan_config=st.text_area("Configuration JSON",value='{"universe":"NIFTY500","filters":{},"version":1}',height=130,key="atlas_scan_config")
+            if st.button("Save scan configuration",key="atlas_save_scan",type="primary"):
+                try:
+                    configuration=json.loads(scan_config)
+                    if not isinstance(configuration,dict): raise ValueError("Configuration must be a JSON object.")
+                    scan_id=save_scan(user_id=AUTHENTICATED_USER_ID,name=scan_name,scan_type=scan_type,configuration=configuration)
+                    st.success(f"Saved scan {scan_id}.")
+                except Exception as exc: st.error(f"Could not save scan: {exc}")
+            try:
+                saved_scans=list_saved_scans(user_id=AUTHENTICATED_USER_ID)
+                if not saved_scans.empty: st.dataframe(saved_scans,use_container_width=True,hide_index=True)
+                else: st.caption("No saved scans yet.")
+            except Exception as exc: st.error(f"Could not load saved scans: {exc}")
+
+        with tab_alerts:
+            heading("EOD price alerts","Evaluate saved price thresholds on demand using timestamped third-party daily closes. These are not exchange-authorised real-time alerts.")
+            alert_name=st.text_input("Alert name",key="atlas_alert_name")
+            alert_symbols=[symbol for symbol,_ in NIFTY_UNIVERSE]
+            if alert_symbols:
+                alert_symbol=st.selectbox("Symbol",alert_symbols,key="atlas_alert_symbol")
+            else:
+                alert_symbol=st.text_input("Symbol",key="atlas_alert_symbol_fallback").strip().upper()
+            alert_type=st.selectbox("Condition",["price_above","price_below","daily_change_pct_above","daily_change_pct_below"],key="atlas_alert_type")
+            threshold=st.number_input("Threshold (₹ for price; % for daily change)",value=100.0,key="atlas_alert_threshold")
+            if st.button("Save price alert",key="atlas_save_alert",type="primary"):
+                try:
+                    alert_id=save_alert(
+                        user_id=AUTHENTICATED_USER_ID,name=alert_name,alert_type=alert_type,
+                        configuration={"symbol":alert_symbol,"threshold":float(threshold)},
+                    )
+                    st.success(f"Saved alert {alert_id}.")
+                except Exception as exc: st.error(f"Could not save alert: {exc}")
+            try:
+                saved_alerts=list_alerts(user_id=AUTHENTICATED_USER_ID)
+                if not saved_alerts.empty:
+                    st.dataframe(saved_alerts,use_container_width=True,hide_index=True)
+                    if st.button("Evaluate enabled alerts now",key="atlas_evaluate_alerts"):
+                        enabled=saved_alerts.loc[saved_alerts["is_enabled"].astype(bool)]
+                        symbols=sorted({
+                            str(item.get("symbol","")).upper()
+                            for item in enabled["configuration"]
+                            if isinstance(item,dict) and item.get("symbol")
+                        })
+                        with st.spinner("Retrieving timestamped EOD observations…"):
+                            observations=fetch_alert_observations(symbols)
+                        evaluations=[]
+                        for alert in enabled.itertuples(index=False):
+                            try:
+                                config=alert.configuration if isinstance(alert.configuration,dict) else json.loads(alert.configuration)
+                                observation=observations.get(str(config.get("symbol","")).upper())
+                                if not observation: raise AlertEvaluationError("No valid provider observation for this symbol.")
+                                result=evaluate_price_alert(alert.alert_type,config,observation)
+                                record_alert_evaluation(user_id=AUTHENTICATED_USER_ID,alert_id=str(alert.alert_id),triggered=result["triggered"])
+                                evaluations.append(result)
+                            except Exception as exc:
+                                evaluations.append({"symbol":str(getattr(alert,"name","Alert")),"triggered":False,"error":str(exc)})
+                        if evaluations:
+                            evaluation_frame=pd.DataFrame(evaluations)
+                            st.dataframe(evaluation_frame,use_container_width=True,hide_index=True)
+                            triggered=[item for item in evaluations if item.get("triggered")]
+                            if triggered: st.warning(f"{len(triggered)} alert condition(s) triggered.")
+                            else: st.success("No saved alert conditions triggered on the retrieved observations.")
+                        else: st.caption("No enabled alerts to evaluate.")
+                else: st.caption("No saved alerts yet.")
+            except Exception as exc: st.error(f"Could not load/evaluate alerts: {exc}")
+            st.caption("Alert evaluation is currently user-initiated in the workspace. Email, push and scheduled background delivery require a configured notification service and deployment credentials.")
+
+        with tab_notes:
+            heading("Research notes","Store thesis notes against exact NSE symbols.")
+            note_symbols=[symbol for symbol,_ in NIFTY_UNIVERSE]
+            if note_symbols: note_symbol=st.selectbox("Company",note_symbols,key="atlas_note_symbol")
+            else: note_symbol=st.text_input("NSE symbol",key="atlas_note_symbol_fallback").strip().upper()
+            note_title=st.text_input("Note title",key="atlas_note_title")
+            note_body=st.text_area("Research note",height=160,key="atlas_note_body")
+            note_tags=st.text_input("Tags (comma separated)",key="atlas_note_tags")
+            if st.button("Save research note",key="atlas_save_note",type="primary"):
+                try:
+                    note_id=save_research_note(
+                        user_id=AUTHENTICATED_USER_ID,symbol=note_symbol,title=note_title,
+                        note_body=note_body,tags=[x.strip() for x in note_tags.split(",") if x.strip()],
+                    )
+                    st.success(f"Saved note {note_id}.")
+                except Exception as exc: st.error(f"Could not save research note: {exc}")
+            try:
+                notes=list_research_notes(user_id=AUTHENTICATED_USER_ID)
+                if not notes.empty: st.dataframe(notes,use_container_width=True,hide_index=True)
+                else: st.caption("No research notes yet.")
+            except Exception as exc: st.error(f"Could not load research notes: {exc}")
 
 elif page=="Services":
     hero("WHAT ATLAS OFFERS / RESEARCH SERVICES","A connected research <em>workflow.</em>","ATLAS is designed to help investors and analysts move from market observation to portfolio measurement and structured research. These are the current capabilities and the roadmap—not claims that unfinished tools are already operational.")
