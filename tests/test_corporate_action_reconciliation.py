@@ -138,3 +138,17 @@ def test_invalid_isin_and_invalid_numeric_values_fail_closed():
     ])
     with pytest.raises(CorporateActionReconciliationError, match="greater than zero"):
         reconcile_corporate_action_events(exchange, provider_rows([]), {})
+
+
+def test_provider_only_bonus_is_reported_instead_of_silently_dropped():
+    exchange = exchange_rows([
+        [ISIN, "2026-12-23", "stock_split", 5.0, "url", "split", "Face value 10 to 2"],
+    ])
+    provider = provider_rows([
+        ["ALPHA", "2026-12-23", "split", 5.0, "dalalos", "retrieved"],
+        ["ALPHA", "2026-12-23", "bonus", 3.0, "dalalos", "retrieved"],
+    ])
+    result = reconcile_corporate_action_events(exchange, provider, {"ALPHA": ISIN})
+    bonus = result.loc[result["event_type"].eq("bonus_issue")].iloc[0]
+    assert bonus["status"] == "provider_only"
+    assert bonus["provider_value"] == pytest.approx(3.0)
