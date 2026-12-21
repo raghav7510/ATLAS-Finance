@@ -259,6 +259,14 @@ Provider evaluation:
 - Data refresh is rate-limited and cached.
 - Home remains responsive under partial provider failure.
 
+**Phase 2 implementation status — current development build**
+- Added provider-neutral MarketDataProvider, PriceHistory and DataProvenance contracts, with a Yahoo Finance adapter explicitly marked third-party and non-exchange-authorised.
+- Added OHLCV validation, IST date normalization, adjusted-close validation, provider-reported dividend/split extraction and batch history retrieval.
+- Home loads the dated reconciled NIFTY 500 snapshot for daily constituent quotes; the original liquid NIFTY 50 set and benchmark indices retain 5-minute history where the provider supplies it.
+- Added quote availability, freshness and NSE-session coverage diagnostics; missing, stale and invalid observations are distinguished from zero.
+- Streamlit caches market and historical data and labels the source as indicative/delayed rather than exchange-authorised real-time.
+- **Still open:** 500/500 quote coverage parity, a licensed production provider, a formal rate-limit/cache policy across all data products, full sector heatmap/volume-quality validation and hosted-app performance checks.
+
 ### Phase 3 — Stock Intelligence: company and chart
 
 **Scope**
