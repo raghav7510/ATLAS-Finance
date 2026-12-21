@@ -206,3 +206,50 @@ def test_raw_close_remains_available_when_adjusted_close_is_missing():
         ),
     )
     assert latest_raw_close_prices({"INFY": history}) == {"INFY": 103.0}
+
+
+def test_corporate_action_events_extracts_provider_reported_dividends_and_splits():
+    from atlas.market_data import corporate_action_events
+
+    frame = normalise_ohlcv(
+        valid_frame().assign(
+            Dividends=[0.0, 2.5],
+            **{"Stock Splits": [0.0, 2.0]},
+        )
+    )
+    events = corporate_action_events(frame)
+    assert events[["event_type", "value"]].to_dict("records") == [
+        {"event_type": "dividend", "value": 2.5},
+        {"event_type": "stock_split", "value": 2.0},
+    ]
+
+
+def test_corporate_action_events_distinguishes_unknown_from_no_events():
+    from atlas.market_data import corporate_action_events
+
+    frame = normalise_ohlcv(valid_frame())
+    with pytest.raises(MarketDataError, match="coverage is unknown"):
+        corporate_action_events(frame)
+
+
+def test_corporate_action_events_returns_empty_when_provider_reports_zero_events():
+    from atlas.market_data import corporate_action_events
+
+    frame = normalise_ohlcv(
+        valid_frame().assign(Dividends=[0.0, 0.0], **{"Stock Splits": [0.0, 0.0]})
+    )
+    assert corporate_action_events(frame).empty
+
+
+@pytest.mark.parametrize(
+    "column, values",
+    [
+        ("Dividends", [0.0, -1.0]),
+        ("Stock Splits", [0.0, -2.0]),
+        ("Dividends", [0.0, float("inf")]),
+    ],
+)
+def test_normalise_ohlcv_rejects_invalid_corporate_action_values(column, values):
+    frame = valid_frame().assign(**{column: values})
+    with pytest.raises(MarketDataError, match="Corporate-action field"):
+        normalise_ohlcv(frame)
