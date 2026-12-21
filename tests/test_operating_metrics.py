@@ -176,7 +176,9 @@ def test_quarantines_observation_when_full_source_quote_date_conflicts():
         "For the quarter ended September 30, 2025, net interest margin was 3.16%."
     )
     accepted, rejected = normalise_operating_metrics(p, "HDFCBANK", "bank")
-    assert "net_interest_margin" not in set(accepted["Metric"])
+    accepted_metric_ids = set(accepted["Metric ID"])
+    assert "m2" not in accepted_metric_ids  # conflicting observation must be quarantined
+    assert "m5" in accepted_metric_ids  # valid observation for the same metric must remain
     mismatch = rejected.loc[rejected["Reason"].str.contains("conflicts with full date")]
     assert len(mismatch) == 1
     assert "2025-09-30" in mismatch.iloc[0]["Reason"]
