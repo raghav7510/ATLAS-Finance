@@ -29,15 +29,7 @@ ALTER TABLE nse_corporate_action_event_candidates
     ADD COLUMN IF NOT EXISTS security_master_sha256 TEXT;
 CREATE INDEX IF NOT EXISTS idx_nse_ca_candidates_isin_ex_date
     ON nse_corporate_action_event_candidates (isin, ex_date);
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint
-        WHERE conname = 'fk_nse_ca_candidate_security_master'
-    ) THEN
-        ALTER TABLE nse_corporate_action_event_candidates
-            ADD CONSTRAINT fk_nse_ca_candidate_security_master
-            FOREIGN KEY (security_master_sha256)
-            REFERENCES nse_security_master_snapshots(payload_sha256);
-    END IF;
-END $$;
+ALTER TABLE nse_corporate_action_event_candidates
+    ADD CONSTRAINT fk_nse_ca_candidate_security_master
+    FOREIGN KEY (security_master_sha256)
+    REFERENCES nse_security_master_snapshots(payload_sha256);
