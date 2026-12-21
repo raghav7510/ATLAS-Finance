@@ -193,7 +193,7 @@ def test_unverified_corporate_action_cannot_change_fifo_sell_capacity():
         "value": 2.0, "value_unit": "NEW_SHARES_PER_OLD_SHARE",
         "verification_status": "pending", "source_authority": "NSE",
     }])
-    with pytest.raises(LedgerError, match="exceeds available FIFO quantity"):
+    with pytest.raises(CorporateActionAccountingError, match="verified"):
         process_ledger(
             frame,
             symbol_to_isin={"INFY": "INE009A01021"},
