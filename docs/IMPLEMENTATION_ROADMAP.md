@@ -284,6 +284,13 @@ Provider evaluation:
 - Chart never fabricates missing candles.
 - No unsupported intraday intervals are displayed.
 
+**Phase 3 implementation status — current development build**
+- Added NIFTY 500 instrument selection with a clearly labelled NIFTY 50 fallback when no valid universe snapshot is available.
+- Added daily OHLCV candlestick history for selectable 1y/2y/5y/max windows, plus SMA 20/50/200, EMA 12/26, RSI 14, MACD 12/26/9, Bollinger Bands, ATR, directional indicators, ADX and volume average.
+- Warm-up observations remain missing; no forward filling or fabricated candles. Provider and retrieval/as-of timestamps are shown.
+- Provider-reported dividends/splits are displayed only when the history response contains action fields; the UI labels this as unverified provider coverage.
+- **Still open:** independent indicator parity fixtures against a second implementation, intraday chart entitlements, total-return chart adjustments, event overlays from the official corporate-actions pipeline, signal explainability beyond raw indicators and saved watchlists.
+
 ### Phase 4 — Stock Intelligence: fundamentals and company research
 
 **Scope**
@@ -301,6 +308,13 @@ Provider evaluation:
 - Missing data is not imputed as zero.
 - Scoring methodology and limitations are visible.
 - No analyst consensus is displayed without a licensed/traceable source.
+
+**Phase 4 implementation status — current development build**
+- Added annual and quarterly Yahoo Finance statement retrieval with period labels, provider provenance and explicit missing-value handling.
+- Added derived growth, profitability, leverage, cash-flow and return ratios, with methodology disclosures and no fabricated valuation multiples.
+- Added bounded fundamental screening, sector-aware filter applicability and a separate bank/lending-NBFC metric workflow with source/evidence requirements.
+- Added filing-linked operating-metric JSON normalization and quarantine of stale, unsupported, ambiguous-unit or low-confidence observations.
+- **Still open:** automated source-verified filings ingestion, Yahoo-versus-filing numerical parity, full peer/valuation coverage, insurer-specific ratios and a licensed/traceable consensus source.
 
 ### Phase 5 — Portfolio Review 2.0
 
