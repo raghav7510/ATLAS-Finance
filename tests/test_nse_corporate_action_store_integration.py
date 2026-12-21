@@ -116,11 +116,13 @@ def test_replay_of_same_run_is_idempotent(database_url):
     parsed, raw, http, master, master_meta = sample_inputs()
     first = persist_nse_rss_observations(
         parsed, raw, http, security_master=master,
-        security_master_metadata=master_meta, database_url=database_url,
+        security_master_metadata=master_meta,
+        security_master_raw_payload=b"stable-master-snapshot", database_url=database_url,
     )
     replay = persist_nse_rss_observations(
         parsed, raw, http, security_master=master,
-        security_master_metadata=master_meta, database_url=database_url,
+        security_master_metadata=master_meta,
+        security_master_raw_payload=b"stable-master-snapshot", database_url=database_url,
     )
     assert first["new_observations"] == 1
     assert replay["duplicate_run"] == 1
@@ -135,7 +137,8 @@ def test_unmatched_identity_is_persisted_as_unresolved(database_url):
     parsed, raw, http, master, master_meta = sample_inputs(company="Alpha Industry Ltd")
     result = persist_nse_rss_observations(
         parsed, raw, http, security_master=master,
-        security_master_metadata=master_meta, database_url=database_url,
+        security_master_metadata=master_meta,
+        security_master_raw_payload=b"stable-master-snapshot", database_url=database_url,
     )
     assert result["resolved_identities"] == 0
     import psycopg
