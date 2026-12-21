@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS atlas_portfolio_transactions (
     FOREIGN KEY (account_id, user_id)
         REFERENCES atlas_portfolio_accounts (account_id, user_id) ON DELETE CASCADE,
     FOREIGN KEY (batch_id, user_id)
-        REFERENCES atlas_portfolio_import_batches (batch_id, user_id) ON DELETE SET NULL
+        REFERENCES atlas_portfolio_import_batches (batch_id, user_id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_atlas_portfolio_tx_account_date
     ON atlas_portfolio_transactions (account_id, transaction_date, symbol);
@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS atlas_portfolio_statement_rows (
     FOREIGN KEY (batch_id, user_id)
         REFERENCES atlas_portfolio_import_batches (batch_id, user_id) ON DELETE CASCADE,
     FOREIGN KEY (matched_transaction_id, user_id)
-        REFERENCES atlas_portfolio_transactions (transaction_id, user_id) ON DELETE SET NULL,
+        REFERENCES atlas_portfolio_transactions (transaction_id, user_id) ON DELETE RESTRICT,
     UNIQUE (batch_id, source_row_number)
 );
 
