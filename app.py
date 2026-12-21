@@ -29,6 +29,7 @@ from atlas.portfolio_store import (
     list_alerts, list_research_notes, list_statement_rows, record_alert_evaluation, delete_user_workspace,
 )
 from atlas.alerts import AlertEvaluationError, evaluate_price_alert
+from atlas.corporate_action_accounting import CorporateActionAccountingError
 from atlas.scanner import scan_technical_universe
 
 st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
@@ -1291,11 +1292,15 @@ elif page=="Portfolio Review":
                     st.warning(f"Verified NSE corporate-action feed unavailable; FIFO results use unadjusted transactions: {exc}")
             elif not _corporate_store_configured:
                 st.warning("Corporate-action database is not configured; FIFO results do not include split, bonus or dividend event adjustments.")
-            ledger_result=process_ledger(
-                ledger_frame,
-                symbol_to_isin=SYMBOL_TO_ISIN,
-                corporate_actions=_corporate_events,
-            )
+            try:
+                ledger_result=process_ledger(
+                    ledger_frame,
+                    symbol_to_isin=SYMBOL_TO_ISIN,
+                    corporate_actions=_corporate_events,
+                )
+            except CorporateActionAccountingError as exc:
+                st.warning(f"Corporate-action evidence failed validation; no actions were applied to FIFO lots: {exc}")
+                ledger_result=process_ledger(ledger_frame,symbol_to_isin=SYMBOL_TO_ISIN)
             corporate_dividends=ledger_result.dividend_entitlements
             if ledger_result.applied_corporate_action_ids:
                 st.caption(
