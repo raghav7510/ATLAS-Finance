@@ -18,7 +18,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from atlas.universe import compare_membership_snapshots, normalise_constituent_snapshot
+from atlas.universe import normalise_constituent_snapshot
 
 SOURCE_URL = "https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv"
 SOURCE_NAME = "Nifty Indices published NIFTY 500 constituent file"
@@ -80,6 +80,10 @@ def refresh_nifty500_membership(
         raw, snapshot_date=date_value, source_url=source_url,
         retrieved_at=retrieved_at, source_name=SOURCE_NAME, expected_count=500,
     )
+    # The published CSV does not state an effective date. Preserve that fact;
+    # snapshot_date below is an observation date used for freshness only.
+    members["effective_from"] = pd.NaT
+    members["observed_at"] = retrieved_at
     if members["isin"].isna().any():
         raise ValueError("Published membership contains rows without ISIN; refusing partial identity mapping.")
     if not members["isin"].str.fullmatch(r"IN[A-Z0-9]{10}", na=False).all():
@@ -110,10 +114,22 @@ def refresh_nifty500_membership(
     if previous_files:
         previous_date, previous_path = max(previous_files, key=lambda item: item[0])
         previous = pd.read_csv(previous_path, dtype={"symbol": "string", "isin": "string"})
-        changes = compare_membership_snapshots(previous, members)
+        previous_symbols = set(previous["symbol"].astype(str).str.upper())
+        current_symbols = set(members["symbol"].astype(str).str.upper())
+        observed_date = pd.Timestamp(date_value).date().isoformat()
+        changes = pd.DataFrame(
+            [
+                {"symbol": symbol, "event": "ADDED", "observed_date": observed_date}
+                for symbol in sorted(current_symbols - previous_symbols)
+            ] + [
+                {"symbol": symbol, "event": "REMOVED", "observed_date": observed_date}
+                for symbol in sorted(previous_symbols - current_symbols)
+            ],
+            columns=["symbol", "event", "observed_date"],
+        )
         previous_snapshot_date = previous_date.isoformat()
     else:
-        changes = pd.DataFrame(columns=["symbol", "event", "effective_date"])
+        changes = pd.DataFrame(columns=["symbol", "event", "observed_date"])
         previous_snapshot_date = None
     manifest = {
         "index_code": "NIFTY500",
@@ -127,7 +143,7 @@ def refresh_nifty500_membership(
         "constituent_snapshot_id": str(members["snapshot_id"].iloc[0]),
         "identity_policy": "Use the ISIN published in the NIFTY 500 membership file; do not infer series.",
         "publication_state": "published",
-        "effective_date_semantics": "retrieval_date; the source CSV does not expose a distinct effective date",
+        "snapshot_date_semantics": "observation date only; the source CSV does not publish a distinct effective date",
         "previous_snapshot_date": previous_snapshot_date,
         "membership_additions": int(changes["event"].eq("ADDED").sum()),
         "membership_removals": int(changes["event"].eq("REMOVED").sum()),
