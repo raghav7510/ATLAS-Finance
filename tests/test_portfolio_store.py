@@ -79,3 +79,17 @@ class MissingSubject:
 def test_auth_rejects_logged_in_user_without_stable_subject():
     with pytest.raises(RuntimeError, match="stable subject"):
         authenticated_subject(MissingSubject())
+
+def test_auth_configuration_reads_environment_override(monkeypatch):
+    from atlas.auth import authentication_required, get_setting
+
+    monkeypatch.setenv("ATLAS_REQUIRE_AUTH", "true")
+    assert get_setting("ATLAS_REQUIRE_AUTH") == "true"
+    assert authentication_required() is True
+
+
+def test_auth_configuration_defaults_to_development_mode(monkeypatch):
+    from atlas.auth import authentication_required
+
+    monkeypatch.delenv("ATLAS_REQUIRE_AUTH", raising=False)
+    assert authentication_required() is False
