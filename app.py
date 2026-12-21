@@ -396,6 +396,17 @@ for col,p in zip(navcols,pages):
             st.session_state.atlas_page=p
             st.rerun()
 page=st.session_state.atlas_page
+if NIFTY_UNIVERSE_ERROR:
+    st.error(
+        "NIFTY 500 data universe is unavailable. ATLAS has disabled stock-level scanning "
+        "rather than silently falling back to a stale hard-coded watchlist. "
+        f"Refresh the published membership snapshot. Details: {NIFTY_UNIVERSE_ERROR}"
+    )
+elif _atlas_universe_snapshot.freshness == "stale":
+    st.warning(
+        f"NIFTY 500 membership snapshot is {_atlas_universe_snapshot.age_days} days old. "
+        "Stock-level results are available but membership freshness requires review."
+    )
 if page=="Market Monitor":
     page="Home"
     st.session_state.atlas_page="Home"
