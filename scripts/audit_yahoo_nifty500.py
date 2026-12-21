@@ -12,7 +12,7 @@ import yfinance as yf
 
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
-from atlas.provider_audit import classify_observation, extract_symbol_frame, alternate_yahoo_tickers, resolved_observation_status
+from atlas.provider_audit import classify_observation, extract_symbol_frame, alternate_yahoo_tickers, resolved_observation_status, resolved_session_status
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
 
 def main():
@@ -50,6 +50,9 @@ def main():
                     extract_symbol_frame(raw,ticker,len(tickers)),
                     evaluated_at=evaluated,max_age_days=args.max_age_days)
             fallback_status="not_run"
+            fallback_session_status="unknown"
+            fallback_session_lag=None
+            fallback_last_completed_session=None
             fallback_price=None
             fallback_as_of=None
             fallback_age_days=None
@@ -65,6 +68,9 @@ def main():
                         fallback=classify_observation(
                             direct,evaluated_at=evaluated,max_age_days=args.max_age_days)
                         fallback_status=fallback["status"]
+                        fallback_session_status=fallback["session_status"]
+                        fallback_session_lag=fallback["session_lag"]
+                        fallback_last_completed_session=fallback["last_completed_session"]
                         fallback_price=fallback["price"]
                         fallback_as_of=fallback["as_of"]
                         fallback_age_days=fallback["age_days"]
@@ -76,10 +82,15 @@ def main():
                         fallback_error=f"{type(exc).__name__}: {exc}"
                         fallback_ticker=candidate
             resolved_status=resolved_observation_status(result["status"],fallback_status)
+            resolved_session=resolved_session_status(result["session_status"],fallback_session_status)
             records.append({
                 "symbol":symbol,"yahoo_ticker":ticker,**result,
                 "direct_fallback_status":fallback_status,
                 "resolved_status":resolved_status,
+                "resolved_session_status":resolved_session,
+                "direct_fallback_session_status":fallback_session_status,
+                "direct_fallback_session_lag":fallback_session_lag,
+                "direct_fallback_last_completed_session":fallback_last_completed_session,
                 "direct_fallback_ticker":fallback_ticker,
                 "direct_fallback_price":fallback_price,
                 "direct_fallback_as_of":fallback_as_of,
@@ -100,6 +111,10 @@ def main():
     available=counts["available_fresh"]+counts["available_stale"]
     resolved_counts=Counter(frame["resolved_status"].tolist())
     resolved_available=resolved_counts["available_fresh"]+resolved_counts["available_stale"]
+    session_counts=Counter(frame["session_status"].tolist())
+    calendar_status_counts=Counter(frame["calendar_status"].tolist())
+    resolved_session_counts=Counter(frame["resolved_session_status"].tolist())
+    resolved_session_available=resolved_session_counts["fresh"]+resolved_session_counts["stale"]
     fallback_attempted=int(frame["direct_fallback_status"].ne("not_run").sum())
     fallback_recovered=int(frame["direct_fallback_status"].isin(["available_fresh","available_stale"]).sum())
     summary={
@@ -118,6 +133,18 @@ def main():
         "resolved_stale":resolved_counts["available_stale"],
         "resolved_coverage_pct":round(resolved_available/len(symbols)*100,2) if symbols else 0.0,
         "resolved_freshness_pct":round(resolved_counts["available_fresh"]/len(symbols)*100,2) if symbols else 0.0,
+        "session_status_counts":dict(sorted(session_counts.items())),
+        "session_calendar_status_counts":dict(sorted(calendar_status_counts.items())),
+        "session_calendar_year":evaluated.year,
+        "session_calendar_source":"NSE published 2026 equity holiday schedule; regular session close 15:30 IST",
+        "resolved_session_status_counts":dict(sorted(resolved_session_counts.items())),
+        "resolved_session_available":resolved_session_available,
+        "resolved_session_fresh":resolved_session_counts["fresh"],
+        "resolved_session_stale":resolved_session_counts["stale"],
+        "resolved_session_unknown":resolved_session_counts["unknown"],
+        "resolved_session_coverage_pct":round(resolved_session_available/len(symbols)*100,2) if symbols else 0.0,
+        "resolved_session_freshness_pct":round(resolved_session_counts["fresh"]/len(symbols)*100,2) if symbols else 0.0,
+        "last_completed_nse_session":frame["last_completed_session"].dropna().max() if "last_completed_session" in frame else None,
         "direct_fallback_attempted":fallback_attempted,
         "direct_fallback_recovered":fallback_recovered,
         "direct_fallback_unrecovered":fallback_attempted-fallback_recovered,

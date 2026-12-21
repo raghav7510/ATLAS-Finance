@@ -430,10 +430,12 @@ if page=="Home":
                 "Quote unavailable"
                 if str(symbol).strip().upper() in set(coverage["missing_symbols"])
                 else "Quote available · fresh"
-                if str(symbol).strip().upper() in set(coverage["fresh_symbols"])
+                if str(symbol).strip().upper() in set(coverage["session_fresh_symbols"])
                 else "Quote available · stale"
-                if str(symbol).strip().upper() in set(coverage["stale_symbols"])
+                if str(symbol).strip().upper() in set(coverage["session_stale_symbols"])
                 else "Quote available · invalid timestamp"
+                if str(symbol).strip().upper() in set(coverage["session_invalid_symbols"])
+                else "Quote available · freshness unknown"
             )
         )
         usable=usable.sort_values("Change %",ascending=False,na_position="last")
