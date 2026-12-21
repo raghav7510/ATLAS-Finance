@@ -43,6 +43,7 @@ The runner applies ordered SQL files transactionally and records each completed 
 - `nse_security_master_instruments`: validated symbol, series, company name and ISIN rows scoped to the exact snapshot hash.
 - `nse_corporate_action_observations`: deduplicated RSS items, raw descriptions, extracted source fields, date parsing status, first/last seen timestamps and repeat count.
 - `nse_corporate_action_event_candidates`: conservative event classification, numeric terms only where explicit, original purpose text, normalization rule, resolved identity fields and the master snapshot hash used.
+- `nse_corporate_action_reconciliation_runs`: daily provider observations, per-symbol coverage outcomes, reconciliation statuses and source-window metadata, stored as queryable JSONB evidence.
 
 ## Identity policy
 
