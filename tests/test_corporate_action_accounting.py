@@ -115,3 +115,11 @@ def test_event_requires_identifier_and_value_unit():
     item["event_id"] = None
     with pytest.raises(CorporateActionAccountingError, match="missing identity"):
         apply_verified_corporate_actions(lot_frame(), pd.DataFrame([item]), as_of="2026-12-22")
+
+def test_same_ex_date_dividend_and_share_action_require_source_specific_basis():
+    events = pd.DataFrame([
+        event("div-1", "dividend", 5.0, "INR_PER_SHARE", ex_date="2026-12-20"),
+        event("split-1", "stock_split", 2.0, "NEW_SHARES_PER_OLD_SHARE", ex_date="2026-12-20"),
+    ])
+    with pytest.raises(CorporateActionAccountingError, match="entitlement share basis"):
+        apply_verified_corporate_actions(lot_frame(), events, as_of="2026-12-22")
