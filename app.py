@@ -1,6 +1,5 @@
 from __future__ import annotations
 from datetime import datetime, timezone
-from dataclasses import replace
 from html import escape as html_escape
 import hashlib
 import json
@@ -30,7 +29,6 @@ from atlas.portfolio_store import (
     list_alerts, list_research_notes, list_statement_rows, record_alert_evaluation, delete_user_workspace,
 )
 from atlas.alerts import AlertEvaluationError, evaluate_price_alert
-from atlas.corporate_action_accounting import apply_verified_corporate_actions, CorporateActionAccountingError
 from atlas.scanner import scan_technical_universe
 
 st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
@@ -1278,39 +1276,34 @@ elif page=="Portfolio Review":
     if ledger_upload is not None:
         try:
             ledger_frame=pd.read_csv(ledger_upload)
-            ledger_result=process_ledger(ledger_frame, symbol_to_isin=SYMBOL_TO_ISIN)
-            corporate_dividends=pd.DataFrame()
-            if os.getenv("ATLAS_CORPORATE_ACTIONS_DATABASE_URL") or os.getenv("ATLAS_APP_DATABASE_URL"):
+            _corporate_events=pd.DataFrame()
+            _corporate_symbols=(
+                ledger_frame["symbol"].dropna().astype(str).str.strip().str.upper().unique().tolist()
+                if "symbol" in ledger_frame.columns else []
+            )
+            _corporate_isins=sorted({
+                SYMBOL_TO_ISIN[symbol] for symbol in _corporate_symbols
+                if symbol in SYMBOL_TO_ISIN
+            })
+            if _corporate_isins and (os.getenv("ATLAS_CORPORATE_ACTIONS_DATABASE_URL") or os.getenv("ATLAS_APP_DATABASE_URL")):
                 try:
-                    _identified_lots=ledger_result.open_lots.dropna(subset=["isin"])
-                    _events=load_verified_nse_corporate_actions(
-                        isins=sorted(_identified_lots["isin"].astype(str).unique().tolist())
-                    )
-                    if not _events.empty and not _identified_lots.empty:
-                        _adjustment=apply_verified_corporate_actions(
-                            _identified_lots,_events,as_of=pd.Timestamp.now(tz="Asia/Kolkata")
-                        )
-                        _adjusted_lots=_adjustment["lots"]
-                        _unidentified_lots=ledger_result.open_lots.loc[
-                            ledger_result.open_lots["isin"].isna()
-                        ]
-                        _all_lots=pd.concat([_adjusted_lots,_unidentified_lots],ignore_index=True)
-                        _positions=(
-                            _all_lots.groupby("symbol",as_index=False)
-                            .agg(quantity=("quantity","sum"),cost_basis=("cost_basis","sum"))
-                        )
-                        _positions["average_cost"]=_positions["cost_basis"]/_positions["quantity"]
-                        ledger_result=replace(ledger_result,positions=_positions,open_lots=_all_lots)
-                        corporate_dividends=_adjustment["dividend_entitlements"]
-                        st.caption(
-                            f"Applied {len(_adjustment['applied_event_ids'])} verified NSE corporate-action "
-                            "events to identified FIFO lots. Unresolved ISINs were not adjusted."
-                        )
-                        if not corporate_dividends.empty:
-                            st.info("Estimated dividend entitlements are shown separately and are not added to ledger cash; reconcile them against the broker statement to avoid double counting.")
-                            st.dataframe(corporate_dividends,use_container_width=True,hide_index=True)
+                    _corporate_events=load_verified_nse_corporate_actions(isins=_corporate_isins)
                 except Exception as exc:
-                    st.warning(f"Verified corporate-action lot adjustments unavailable: {exc}")
+                    st.warning(f"Verified NSE corporate-action feed unavailable; FIFO results use unadjusted transactions: {exc}")
+            ledger_result=process_ledger(
+                ledger_frame,
+                symbol_to_isin=SYMBOL_TO_ISIN,
+                corporate_actions=_corporate_events,
+            )
+            corporate_dividends=ledger_result.dividend_entitlements
+            if ledger_result.applied_corporate_action_ids:
+                st.caption(
+                    f"Applied {len(ledger_result.applied_corporate_action_ids)} verified NSE corporate-action "
+                    "events chronologically through the FIFO ledger. Only exact-ISIN, verified events are applied."
+                )
+            if not corporate_dividends.empty:
+                st.info("Estimated dividend entitlements are shown separately and are not added to ledger cash; reconcile them against broker statement payments to avoid double counting.")
+                st.dataframe(corporate_dividends,use_container_width=True,hide_index=True)
             if AUTHENTICATED_USER_ID:
                 persist_col1, persist_col2, persist_col3 = st.columns([1, 1, 1.2])
                 with persist_col1:
