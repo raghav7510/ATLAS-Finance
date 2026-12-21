@@ -146,3 +146,16 @@ def test_batch_provider_rejects_invalid_batch_size():
 
     with pytest.raises(ValueError, match="batch_size"):
         YahooFinanceProvider().get_batch_history(["A.NS"], batch_size=0)
+
+
+def test_naive_market_dates_are_localized_to_india_exchange_timezone():
+    result = normalise_ohlcv(valid_frame())
+    assert str(result.index.tz) == "Asia/Kolkata"
+    assert result.index[0].isoformat() == "2026-01-01T00:00:00+05:30"
+
+
+def test_utc_market_timestamp_is_converted_to_india_exchange_date():
+    frame = valid_frame()
+    frame.index = pd.DatetimeIndex(["2026-01-01 18:30:00+00:00", "2026-01-02 18:30:00+00:00"])
+    result = normalise_ohlcv(frame)
+    assert result.index[0].isoformat() == "2026-01-02T00:00:00+05:30"
