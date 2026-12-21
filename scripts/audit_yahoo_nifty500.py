@@ -49,8 +49,34 @@ def main():
                 result=classify_observation(
                     extract_symbol_frame(raw,ticker,len(tickers)),
                     evaluated_at=evaluated,max_age_days=args.max_age_days)
-            records.append({"symbol":symbol,"yahoo_ticker":ticker,**result,
-                "batch_elapsed_seconds":elapsed,"provider":"yfinance","exchange_authorised":False})
+            fallback_status="not_run"
+            fallback_price=None
+            fallback_as_of=None
+            fallback_age_days=None
+            fallback_error=None
+            if result["status"] not in ("available_fresh","available_stale"):
+                try:
+                    direct=yf.Ticker(ticker).history(
+                        period=args.period,interval="1d",auto_adjust=False,actions=False)
+                    fallback=classify_observation(
+                        direct,evaluated_at=evaluated,max_age_days=args.max_age_days)
+                    fallback_status=fallback["status"]
+                    fallback_price=fallback["price"]
+                    fallback_as_of=fallback["as_of"]
+                    fallback_age_days=fallback["age_days"]
+                except Exception as exc:
+                    fallback_status="request_error"
+                    fallback_error=f"{type(exc).__name__}: {exc}"
+            records.append({
+                "symbol":symbol,"yahoo_ticker":ticker,**result,
+                "direct_fallback_status":fallback_status,
+                "direct_fallback_price":fallback_price,
+                "direct_fallback_as_of":fallback_as_of,
+                "direct_fallback_age_days":fallback_age_days,
+                "direct_fallback_error":fallback_error,
+                "batch_elapsed_seconds":elapsed,"provider":"yfinance",
+                "exchange_authorised":False
+            })
         print(f"Processed {min(offset+len(batch),len(symbols))}/{len(symbols)} symbols",flush=True)
     out=Path(args.output_dir)
     out.mkdir(parents=True,exist_ok=True)
@@ -61,6 +87,8 @@ def main():
     frame.to_csv(csv_path,index=False)
     counts=Counter(frame["status"].tolist())
     available=counts["available_fresh"]+counts["available_stale"]
+    fallback_attempted=int(frame["direct_fallback_status"].ne("not_run").sum())
+    fallback_recovered=int(frame["direct_fallback_status"].isin(["available_fresh","available_stale"]).sum())
     summary={
         "provider":"yfinance","exchange_authorised":False,"evaluated_at":evaluated.isoformat(),
         "snapshot_date":snapshot.manifest["snapshot_date"],"snapshot_age_days":snapshot.age_days,
@@ -71,9 +99,13 @@ def main():
         "invalid_timestamp":counts["invalid_timestamp"],"batch_errors":counts["batch_error"],
         "coverage_pct":round(available/len(symbols)*100,2) if symbols else 0.0,
         "freshness_pct":round(counts["available_fresh"]/len(symbols)*100,2) if symbols else 0.0,
+        "direct_fallback_attempted":fallback_attempted,
+        "direct_fallback_recovered":fallback_recovered,
+        "direct_fallback_unrecovered":fallback_attempted-fallback_recovered,
         "batch_size":args.batch_size,"period":args.period,"max_age_days":args.max_age_days,
         "elapsed_seconds":round(time.monotonic()-started,3),
-        "csv_file":str(csv_path),"disclaimer":"Third-party Yahoo Finance observations; not guaranteed real-time, complete, exchange-authorised, or licensed for redistribution."
+        "csv_file":str(csv_path),
+        "disclaimer":"Third-party Yahoo Finance observations; not guaranteed real-time, complete, exchange-authorised, or licensed for redistribution."
     }
     json_path.write_text(json.dumps(summary,indent=2),encoding="utf-8")
     print(json.dumps(summary,indent=2))
