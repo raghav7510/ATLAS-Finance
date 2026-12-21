@@ -31,6 +31,21 @@ jobs:
           python -m pip install -r requirements.txt pytest
       - name: Run regression tests
         run: python -m pytest -q
+      - name: Smoke-test Streamlit application startup
+        run: |
+          python -m streamlit run app.py --server.headless true --server.port 8501 > /tmp/atlas-streamlit.log 2>&1 &
+          APP_PID=$!
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8501/_stcore/health; then
+              kill "$APP_PID"
+              wait "$APP_PID" 2>/dev/null || true
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/atlas-streamlit.log
+          kill "$APP_PID" 2>/dev/null || true
+          exit 1
 
   static-check:
     name: Python compilation
