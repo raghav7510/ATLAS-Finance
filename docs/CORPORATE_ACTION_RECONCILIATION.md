@@ -74,12 +74,12 @@ Default tolerances are ₹0.01 per share for dividends and 1e-8 for split multip
 
 ## Operational workflow
 
-1. Export/download the relevant corporate-action rows from the official NSE/BSE source or retrieve the official notice.
-2. Preserve the raw export/notice and its retrieval timestamp.
-3. Normalize only unambiguous dividend and split events into the exchange schema; leave ambiguous free-text rows for manual review.
-4. The scheduled reconciliation job fetches Yahoo Finance history for symbols with normalized, identity-resolved NSE events and maps provider symbols through the latest validated security-master snapshot.
-5. Provider request failures are retained as unavailable coverage and are not mislabeled as exchange-only events.
-6. Run the deterministic reconciliation function and inspect all non-matched statuses.
+1. The scheduled NSE ingestion workflow automatically retrieves the official Corporate Actions RSS feed and the official equity security master, validates both sources, and persists the raw payloads and normalized observations in PostgreSQL.
+2. The deterministic normalizer resolves only exact, unambiguous issuer identity and explicit economic terms. Ambiguous identity or purpose text is retained for exceptional review; it is not silently guessed.
+3. The daily reconciliation workflow fetches Yahoo Finance history for symbols with normalized, identity-resolved NSE events and maps provider symbols through the latest validated security-master snapshot.
+4. Provider request failures or missing corporate-action fields are retained as unavailable coverage and are not mislabeled as exchange-only events.
+5. Inspect all non-matched statuses and preserve the source URLs, raw descriptions, retrieval timestamps and provider provenance.
+6. Use official NSE/BSE exports or issuer notices as supplemental evidence when the rolling RSS feed omits an event, when a source record is revised, or when a candidate requires manual review. This is an exception path, not the recurring ingestion mechanism.
 7. Persist provider observations, coverage and reconciliation results in PostgreSQL; publish a diagnostic JSON artifact. Never promote an event to independently verified based solely on a provider observation.
 
 ## Official source entry points
