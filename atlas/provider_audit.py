@@ -39,3 +39,14 @@ def extract_symbol_frame(raw: pd.DataFrame, ticker: str, batch_size: int):
                     return None
         return None
     return raw if batch_size == 1 else None
+
+
+# Verified Yahoo Finance alternatives for instruments whose NSE ticker is unavailable.
+# Keep this explicit: never guess an exchange suffix or instrument identity.
+YAHOO_TICKER_ALIASES = {
+    "BAGMANE": ("BAGMANE.BO",),
+}
+
+def alternate_yahoo_tickers(symbol: str) -> tuple[str, ...]:
+    """Return verified non-primary Yahoo tickers for a canonical NSE symbol."""
+    return YAHOO_TICKER_ALIASES.get(str(symbol).strip().upper(), ())
