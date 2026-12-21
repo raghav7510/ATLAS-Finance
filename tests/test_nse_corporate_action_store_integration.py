@@ -13,6 +13,7 @@ from atlas.corporate_action_pipeline import (
     persist_corporate_action_reconciliation_run,
     reconcile_persisted_nse_corporate_actions,
 )
+from atlas.corporate_action_reconciliation import reconcile_corporate_action_events
 from atlas.nse_corporate_action_health import get_nse_corporate_action_health
 from atlas.market_data import DataProvenance, PriceHistory
 from atlas.nse_corporate_action_store import persist_nse_rss_observations
@@ -295,9 +296,8 @@ def test_persists_reconciliation_run_and_provider_evidence(database_url):
         "symbol": "ALPHA", "status": "available", "actual_ticker": "ALPHA.NS",
         "retrieved_at": "2026-12-22T10:00:00+00:00", "event_count": 1, "error": None,
     }])
-    result = reconcile_persisted_nse_corporate_actions(
-        provider, {"ALPHA": "INE000A01011"}, database_url,
-        start_date="2026-12-24", end_date="2026-12-24",
+    result = reconcile_corporate_action_events(
+        exchange, provider, {"ALPHA": "INE000A01011"}
     )
     run_id = persist_corporate_action_reconciliation_run(
         started_at=started, completed_at=completed,
