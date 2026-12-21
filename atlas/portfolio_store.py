@@ -510,3 +510,92 @@ def load_verified_nse_corporate_actions(
             )
             rows = cursor.fetchall()
     return pd.DataFrame(rows, columns=columns)
+
+def persist_holdings_snapshot(
+    holdings: pd.DataFrame,
+    *,
+    user_id: str,
+    account_name: str,
+    broker_name: str,
+    file_sha256: str,
+    as_of_date: str | None = None,
+    validation_issues: list[str] | None = None,
+    database_url: str | None = None,
+) -> dict[str, str]:
+    """Persist a validated broker holdings snapshot once per uploaded file."""
+    subject, dsn = _validate_identity(user_id, database_url)
+    if not isinstance(holdings, pd.DataFrame) or not {"Symbol", "Quantity"}.issubset(holdings.columns):
+        raise PortfolioStoreError("Holdings snapshot requires Symbol and Quantity columns.")
+    account = str(account_name or "").strip()
+    broker = str(broker_name or "").strip()
+    digest = str(file_sha256 or "").strip().lower()
+    if not account or not broker:
+        raise PortfolioStoreError("Account name and broker name are required.")
+    if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        raise PortfolioStoreError("file_sha256 must be a 64-character SHA-256 hex digest.")
+    clean = holdings.copy()
+    clean["Symbol"] = clean["Symbol"].astype("string").str.strip().str.upper()
+    clean["Quantity"] = pd.to_numeric(clean["Quantity"], errors="coerce")
+    if clean[["Symbol", "Quantity"]].isna().any().any() or clean["Symbol"].eq("").any():
+        raise PortfolioStoreError("Holdings snapshot contains missing symbols or quantities.")
+    if (~clean["Quantity"].map(lambda value: pd.notna(value) and float(value) > 0)).any():
+        raise PortfolioStoreError("Holdings quantities must be positive and finite.")
+    if not clean["Symbol"].is_unique:
+        raise PortfolioStoreError("Holdings snapshot must be consolidated to one row per symbol.")
+    records = [
+        {str(key): _json_value(value) for key, value in row.items()}
+        for row in clean.to_dict("records")
+    ]
+    snapshot_date = pd.Timestamp(as_of_date).date() if as_of_date else pd.Timestamp.now(tz="Asia/Kolkata").date()
+    try:
+        import psycopg
+        from psycopg.types.json import Jsonb
+    except ImportError as exc:
+        raise PortfolioStoreError("Install psycopg[binary]>=3.2,<4.") from exc
+    with psycopg.connect(dsn, connect_timeout=15) as connection:
+        with connection.cursor() as cursor:
+            _set_tenant(cursor, subject)
+            cursor.execute(
+                """
+                INSERT INTO atlas_portfolio_accounts (user_id, account_name, broker_name)
+                VALUES (%s,%s,%s)
+                ON CONFLICT (user_id, account_name)
+                DO UPDATE SET broker_name=EXCLUDED.broker_name, updated_at=NOW()
+                RETURNING account_id
+                """,
+                (subject, account, broker),
+            )
+            account_id = cursor.fetchone()[0]
+            cursor.execute(
+                """
+                INSERT INTO atlas_portfolio_holdings_snapshots (
+                    user_id, account_id, broker_name, file_sha256, as_of_date,
+                    holdings, validation_issues
+                ) VALUES (%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (user_id, file_sha256) DO NOTHING
+                RETURNING snapshot_id
+                """,
+                (
+                    subject, account_id, broker, digest, snapshot_date,
+                    Jsonb(records), Jsonb(validation_issues or []),
+                ),
+            )
+            inserted = cursor.fetchone()
+            if inserted:
+                return {"status": "saved", "snapshot_id": str(inserted[0])}
+            cursor.execute(
+                """
+                SELECT snapshot_id FROM atlas_portfolio_holdings_snapshots
+                WHERE user_id=%s AND file_sha256=%s
+                """,
+                (subject, digest),
+            )
+            return {"status": "already_saved", "snapshot_id": str(cursor.fetchone()[0])}
+
+
+def list_holdings_snapshots(*, user_id: str, database_url: str | None = None) -> pd.DataFrame:
+    return _list_user_rows(
+        user_id=user_id, table="atlas_portfolio_holdings_snapshots",
+        columns="snapshot_id, account_id, broker_name, file_sha256, as_of_date, holdings, validation_issues, created_at",
+        database_url=database_url,
+    )
