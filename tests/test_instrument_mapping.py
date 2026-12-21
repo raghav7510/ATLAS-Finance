@@ -4,7 +4,6 @@ import pandas as pd
 import pytest
 
 from atlas.instrument_mapping import (
-    YAHOO_TICKER_ALIASES,
     fetch_mapped_batch_history,
     normalise_instrument_key,
     yahoo_instrument_route,
