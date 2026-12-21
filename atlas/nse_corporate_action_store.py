@@ -99,11 +99,12 @@ def persist_nse_rss_observations(
                     '001_nse_corporate_actions.sql',
                     '002_nse_security_master_identity.sql',
                     '003_nse_security_master_raw_payload.sql',
-                    '004_nse_security_master_last_seen.sql'
+                    '004_nse_security_master_last_seen.sql',
+                    '005_nse_corporate_action_reconciliation.sql'
                 )
                 """
             )
-            if cursor.fetchone()[0] != 4:
+            if cursor.fetchone()[0] != 5:
                 raise RuntimeError(
                     "NSE corporate-actions migrations are incomplete. "
                     "Run python -m scripts.migrate_nse_corporate_actions first."
