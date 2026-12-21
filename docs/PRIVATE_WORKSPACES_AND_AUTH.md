@@ -35,12 +35,12 @@ The application role must not have `BYPASSRLS`. Grant only the required table pr
 
 1. Apply migration 006 to the intended development branch using the reviewed migration process.
 2. Create a dedicated application role with no `BYPASSRLS` privilege.
-3. Grant the role access only to the private workspace tables and required sequences.
+3. Grant the role access only to the private workspace tables and required sequences, plus read-only access to the corporate-action source tables if lot adjustments are enabled.
 4. Configure OIDC redirect URI, client credentials and cookie secret in the deployment secret store.
 5. Set `ATLAS_REQUIRE_AUTH=true` and `ATLAS_APP_DATABASE_URL`.
 6. Test two distinct OIDC users: each must see only their own accounts, transactions, saved screens, watchlists, alerts and notes.
 7. Test same-file re-import, cross-file duplicate detection, invalid rows and transaction rollback.
-8. Verify database backups, restore drills, audit logging, retention and deletion procedures before production.
+8. Verify database backups, restore drills, audit logging, retention and deletion procedures before production. The current Neon project does not permit automatic snapshot scheduling; see [Operations and Recovery](OPERATIONS_AND_RECOVERY.md).
 
 ## Broker statement reconciliation policy
 
