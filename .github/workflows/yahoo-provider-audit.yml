@@ -21,6 +21,16 @@ on:
         required: true
         default: "5"
         type: string
+      minimum_coverage_pct:
+        description: Minimum resolved symbol coverage percentage
+        required: true
+        default: "90"
+        type: string
+      minimum_session_freshness_pct:
+        description: Minimum last-completed-session freshness percentage
+        required: true
+        default: "85"
+        type: string
 
 permissions:
   contents: read
@@ -51,8 +61,10 @@ jobs:
           BATCH_SIZE: ${{ inputs.batch_size || '25' }}
           PERIOD: ${{ inputs.period || '5d' }}
           MAX_AGE_DAYS: ${{ inputs.max_age_days || '5' }}
+          MINIMUM_COVERAGE_PCT: ${{ inputs.minimum_coverage_pct || '90' }}
+          MINIMUM_SESSION_FRESHNESS_PCT: ${{ inputs.minimum_session_freshness_pct || '85' }}
         run: |
-          python scripts/audit_yahoo_nifty500.py --batch-size "$BATCH_SIZE" --period "$PERIOD" --max-age-days "$MAX_AGE_DAYS"
+          python scripts/audit_yahoo_nifty500.py --batch-size "$BATCH_SIZE" --period "$PERIOD" --max-age-days "$MAX_AGE_DAYS" --minimum-coverage-pct "$MINIMUM_COVERAGE_PCT" --minimum-session-freshness-pct "$MINIMUM_SESSION_FRESHNESS_PCT"
       - name: Upload audit reports
         if: always()
         uses: actions/upload-artifact@v4
