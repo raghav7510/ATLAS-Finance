@@ -17,8 +17,11 @@ def test_migration_files_are_ordered_and_cover_identity_schema():
     assert [path.name for path in files] == [
         "001_nse_corporate_actions.sql",
         "002_nse_security_master_identity.sql",
+        "003_nse_security_master_raw_payload.sql",
     ]
     second = files[1].read_text(encoding="utf-8")
     assert "nse_security_master_snapshots" in second
     assert "identity_candidate_count" in second
     assert "fk_nse_ca_candidate_security_master" in second
+    third = files[2].read_text(encoding="utf-8")
+    assert "raw_payload BYTEA" in third
