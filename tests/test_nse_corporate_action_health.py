@@ -22,6 +22,7 @@ def test_health_reports_fresh_ingestion_and_complete_identity_resolution():
     assert result["identity_status"] == "all_resolved"
     assert result["identity_resolution_pct"] == 100.0
     assert result["ingestion_age_minutes"] == 5.0
+    assert result["master_status"] == "fresh"
 
 
 def test_health_flags_stale_ingestion_and_review_required_identity():
@@ -38,6 +39,7 @@ def test_health_flags_stale_ingestion_and_review_required_identity():
         now=now,
     )
     assert result["ingestion_status"] == "stale"
+    assert result["master_status"] == "stale"
     assert result["identity_status"] == "review_required"
     assert result["identity_resolution_pct"] == 50.0
 
@@ -50,6 +52,7 @@ def test_health_handles_empty_database_state():
         now=now,
     )
     assert result["ingestion_status"] == "never_run"
+    assert result["master_status"] == "never_seen"
     assert result["identity_status"] == "no_candidates"
     assert result["identity_resolution_pct"] is None
 
@@ -60,3 +63,8 @@ def test_health_rejects_naive_evaluation_timestamp():
             {"candidates": 0},
             now=datetime(2026, 12, 22, 10, 0),
         )
+
+
+def test_health_rejects_invalid_master_freshness_threshold():
+    with pytest.raises(ValueError, match="max_master_age_minutes"):
+        derive_nse_corporate_action_health({}, max_master_age_minutes=0)
