@@ -102,3 +102,33 @@ def test_broker_import_is_idempotent_and_preserves_source_row_numbers():
     assert duplicate["accepted_count"] == 0
     assert duplicate["review_count"] == 1
     assert duplicate["import_status"] == "review_required"
+
+@pytest.mark.skipif(
+    not os.getenv("ATLAS_TEST_DATABASE_URL"),
+    reason="Set ATLAS_TEST_DATABASE_URL to run PostgreSQL private workspace tests.",
+)
+def test_holdings_snapshots_are_tenant_scoped_and_idempotent():
+    import hashlib
+    import pandas as pd
+
+    from atlas.portfolio_store import list_holdings_snapshots, persist_holdings_snapshot
+
+    dsn = os.environ["ATLAS_TEST_DATABASE_URL"]
+    frame = pd.DataFrame([{
+        "Symbol": "INFY", "Quantity": 10.0, "Average cost": 100.0,
+        "Current price": 110.0, "Market value": 1100.0, "Cost value": 1000.0,
+    }])
+    digest = hashlib.sha256(b"holdings-file").hexdigest()
+    first = persist_holdings_snapshot(
+        frame, user_id="holdings-user", account_name="Primary",
+        broker_name="Broker A", file_sha256=digest, database_url=dsn,
+    )
+    second = persist_holdings_snapshot(
+        frame, user_id="holdings-user", account_name="Primary",
+        broker_name="Broker A", file_sha256=digest, database_url=dsn,
+    )
+    assert first["status"] == "saved"
+    assert second["status"] == "already_saved"
+    snapshots = list_holdings_snapshots(user_id="holdings-user", database_url=dsn)
+    assert len(snapshots) == 1
+    assert snapshots.iloc[0]["file_sha256"] == digest
