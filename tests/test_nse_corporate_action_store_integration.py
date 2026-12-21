@@ -80,7 +80,8 @@ def test_persists_exact_identity_and_normalized_event(database_url):
     parsed, raw, http, master, master_meta = sample_inputs()
     result = persist_nse_rss_observations(
         parsed, raw, http, security_master=master,
-        security_master_metadata=master_meta, database_url=database_url,
+        security_master_metadata=master_meta, security_master_raw_payload=b"stable-master-snapshot",
+        database_url=database_url,
     )
     assert result["new_observations"] == 1
     assert result["resolved_identities"] == 1
