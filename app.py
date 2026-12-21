@@ -1408,6 +1408,12 @@ elif page=="Portfolio Review":
                         )
                         st.success(f"Holdings snapshot {saved_snapshot['status']}: {saved_snapshot['snapshot_id']}")
                     except Exception as exc: st.error(f"Could not persist holdings snapshot: {exc}")
+            try:
+                _saved_snapshots=list_holdings_snapshots(user_id=AUTHENTICATED_USER_ID)
+                if not _saved_snapshots.empty:
+                    with st.expander("Saved holdings snapshots"):
+                        st.dataframe(_saved_snapshots,use_container_width=True,hide_index=True)
+            except Exception as exc: st.warning(f"Saved holdings history unavailable: {exc}")
         cost=h["Cost value"].sum(min_count=len(h)); pnl=h["P&L"].sum(min_count=len(h))
         ret=(total/cost-1)*100 if pd.notna(cost) and cost>0 else np.nan
         st.caption(f"ANALYSIS SOURCE · {st.session_state.atlas_source} · {len(h)} unique positions")
