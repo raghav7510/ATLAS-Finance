@@ -318,6 +318,14 @@ def run_yahoo_nse_corporate_action_reconciliation(
         {str(key): int(value) for key, value in results["status"].value_counts().items()}
         if not results.empty else {}
     )
+    available_count = int(coverage["status"].eq("available").sum()) if not coverage.empty else 0
+    unavailable_count = int(coverage["status"].eq("unavailable").sum()) if not coverage.empty else 0
+    coverage_status = (
+        "no_candidates" if coverage.empty
+        else "unavailable" if available_count == 0
+        else "partial" if unavailable_count > 0
+        else "complete"
+    )
     return {
         "run_id": run_id,
         "provider": "yfinance",
@@ -327,8 +335,9 @@ def run_yahoo_nse_corporate_action_reconciliation(
         "window_end": end_date,
         "exchange_events_compared": len(comparable_exchange),
         "provider_events_observed": len(provider_events),
-        "provider_symbols_available": int(coverage["status"].eq("available").sum()) if not coverage.empty else 0,
-        "provider_symbols_unavailable": int(coverage["status"].eq("unavailable").sum()) if not coverage.empty else 0,
+        "provider_symbols_available": available_count,
+        "provider_symbols_unavailable": unavailable_count,
+        "provider_coverage_status": coverage_status,
         "result_count": len(results),
         "status_counts": status_counts,
         "provider_coverage": json.loads(coverage.to_json(orient="records")),
