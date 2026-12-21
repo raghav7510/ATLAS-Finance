@@ -1,0 +1,62 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from atlas.nse_corporate_action_health import derive_nse_corporate_action_health
+
+
+def test_health_reports_fresh_ingestion_and_complete_identity_resolution():
+    now = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)
+    result = derive_nse_corporate_action_health(
+        {
+            "latest_ingestion_at": now - timedelta(minutes=5),
+            "latest_master_at": now - timedelta(minutes=6),
+            "candidates": 3,
+            "resolved": 3,
+            "ambiguous": 0,
+            "unresolved": 0,
+        },
+        now=now,
+    )
+    assert result["ingestion_status"] == "fresh"
+    assert result["identity_status"] == "all_resolved"
+    assert result["identity_resolution_pct"] == 100.0
+    assert result["ingestion_age_minutes"] == 5.0
+
+
+def test_health_flags_stale_ingestion_and_review_required_identity():
+    now = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)
+    result = derive_nse_corporate_action_health(
+        {
+            "latest_ingestion_at": now - timedelta(hours=2),
+            "latest_master_at": now - timedelta(days=1),
+            "candidates": 4,
+            "resolved": 2,
+            "ambiguous": 1,
+            "unresolved": 1,
+        },
+        now=now,
+    )
+    assert result["ingestion_status"] == "stale"
+    assert result["identity_status"] == "review_required"
+    assert result["identity_resolution_pct"] == 50.0
+
+
+def test_health_handles_empty_database_state():
+    now = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)
+    result = derive_nse_corporate_action_health(
+        {"latest_ingestion_at": None, "latest_master_at": None,
+         "candidates": 0, "resolved": 0},
+        now=now,
+    )
+    assert result["ingestion_status"] == "never_run"
+    assert result["identity_status"] == "no_candidates"
+    assert result["identity_resolution_pct"] is None
+
+
+def test_health_rejects_naive_evaluation_timestamp():
+    with pytest.raises(ValueError, match="timezone-aware"):
+        derive_nse_corporate_action_health(
+            {"candidates": 0},
+            now=datetime(2026, 12, 22, 10, 0),
+        )
