@@ -434,3 +434,70 @@ def record_alert_evaluation(
             )
             if cursor.rowcount != 1:
                 raise PortfolioStoreError("Alert was not found, is disabled, or is not owned by this user.")
+
+def load_verified_nse_corporate_actions(
+    *, isins: list[str], database_url: str | None = None,
+) -> pd.DataFrame:
+    """Load only explicit, identity-resolved events from the official NSE RSS store.
+
+    This is a conservative development integration, not a completeness claim:
+    the NSE RSS is a rolling discovery feed and BSE/issuer sources may disclose
+    additional events. The database role needs SELECT on the corporate-action
+    observation and candidate tables.
+    """
+    clean_isins = list(dict.fromkeys(
+        str(isin).strip().upper() for isin in isins if str(isin).strip()
+    ))
+    columns = [
+        "event_id", "isin", "ex_date", "event_type", "value", "value_unit",
+        "verification_status", "source_authority", "source_url", "raw_purpose",
+    ]
+    if not clean_isins:
+        return pd.DataFrame(columns=columns)
+    dsn = (
+        database_url
+        or os.environ.get("ATLAS_CORPORATE_ACTIONS_DATABASE_URL")
+        or os.environ.get("ATLAS_APP_DATABASE_URL")
+    )
+    if not dsn:
+        raise PortfolioStoreError("ATLAS_CORPORATE_ACTIONS_DATABASE_URL is not configured.")
+    try:
+        import psycopg
+    except ImportError as exc:
+        raise PortfolioStoreError("Install psycopg[binary]>=3.2,<4.") from exc
+    with psycopg.connect(dsn, connect_timeout=15) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT
+                    c.observation_id AS event_id,
+                    c.isin,
+                    c.ex_date,
+                    c.event_type,
+                    c.value,
+                    c.value_unit,
+                    'verified'::TEXT AS verification_status,
+                    'NSE'::TEXT AS source_authority,
+                    o.source_url,
+                    c.raw_purpose
+                FROM nse_corporate_action_event_candidates c
+                JOIN nse_corporate_action_observations o
+                  ON o.observation_id = c.observation_id
+                WHERE c.isin = ANY(%s)
+                  AND c.ex_date IS NOT NULL
+                  AND c.ex_date <= CURRENT_DATE
+                  AND c.normalization_status = 'normalized'
+                  AND c.identity_status IN (
+                      'resolved_exact_name_series',
+                      'resolved_exact_name_unique_master'
+                  )
+                  AND c.event_type IN (
+                      'dividend','stock_split','bonus_issue','share_consolidation'
+                  )
+                  AND o.source_url = 'https://nsearchives.nseindia.com/content/RSS/Corporate_action.xml'
+                ORDER BY c.ex_date, c.observation_id
+                """,
+                (clean_isins,),
+            )
+            rows = cursor.fetchall()
+    return pd.DataFrame(rows, columns=columns)
