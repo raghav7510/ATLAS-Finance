@@ -6,6 +6,8 @@ import math
 
 import pandas as pd
 
+from atlas.market_calendar import nse_session_freshness
+
 
 BENCHMARK_SYMBOLS = {"NIFTY 50", "BANK NIFTY", "SENSEX"}
 
@@ -48,6 +50,11 @@ def quote_coverage_summary(
             "stale": 0, "invalid_timestamp": 0, "coverage_pct": 0.0,
             "missing_symbols": [], "fresh_symbols": [], "stale_symbols": [],
             "invalid_timestamp_symbols": [], "latest_observation": None,
+            "session_fresh": 0, "session_stale": 0, "session_unknown": 0,
+            "session_fresh_symbols": [], "session_stale_symbols": [],
+            "session_unknown_symbols": [], "session_invalid_symbols": [],
+            "last_completed_session": None, "session_calendar_status": "unknown",
+            "session_freshness_pct": 0.0,
         }
 
     now = pd.Timestamp(as_of) if as_of is not None else pd.Timestamp.now(tz="UTC")
@@ -60,7 +67,13 @@ def quote_coverage_summary(
     fresh_symbols: list[str] = []
     stale_symbols: list[str] = []
     invalid_timestamp_symbols: list[str] = []
+    session_fresh_symbols: list[str] = []
+    session_stale_symbols: list[str] = []
+    session_unknown_symbols: list[str] = []
+    session_invalid_symbols: list[str] = []
     observed: list[pd.Timestamp] = []
+    last_completed_sessions: list[str] = []
+    calendar_statuses: list[str] = []
     for symbol in expected:
         if symbol not in indexed.index:
             continue
@@ -75,12 +88,25 @@ def quote_coverage_summary(
         stamp = pd.to_datetime(row["As of"], errors="coerce", utc=True)
         if pd.isna(stamp) or stamp > now:
             invalid_timestamp_symbols.append(symbol)
+            session_invalid_symbols.append(symbol)
             continue
         observed.append(stamp)
         if (now - stamp).total_seconds() <= max_age_days * 86400:
             fresh_symbols.append(symbol)
         else:
             stale_symbols.append(symbol)
+        session = nse_session_freshness(stamp, evaluated_at=now)
+        if session["last_completed_session"]:
+            last_completed_sessions.append(session["last_completed_session"])
+        calendar_statuses.append(session["calendar_status"])
+        if session["status"] == "fresh":
+            session_fresh_symbols.append(symbol)
+        elif session["status"] == "stale":
+            session_stale_symbols.append(symbol)
+        elif session["status"] in {"invalid_timestamp", "invalid_session_date"}:
+            session_invalid_symbols.append(symbol)
+        else:
+            session_unknown_symbols.append(symbol)
 
     missing_symbols = [s for s in expected if s not in available_symbols]
     return {
@@ -96,4 +122,14 @@ def quote_coverage_summary(
         "stale_symbols": stale_symbols,
         "invalid_timestamp_symbols": invalid_timestamp_symbols,
         "latest_observation": max(observed).isoformat() if observed else None,
+        "session_fresh": len(session_fresh_symbols),
+        "session_stale": len(session_stale_symbols),
+        "session_unknown": len(session_unknown_symbols),
+        "session_fresh_symbols": session_fresh_symbols,
+        "session_stale_symbols": session_stale_symbols,
+        "session_unknown_symbols": session_unknown_symbols,
+        "session_invalid_symbols": session_invalid_symbols,
+        "last_completed_session": max(last_completed_sessions) if last_completed_sessions else None,
+        "session_calendar_status": "supported" if calendar_statuses and all(x == "supported" for x in calendar_statuses) else ("unsupported" if calendar_statuses else "unknown"),
+        "session_freshness_pct": round(len(session_fresh_symbols) / len(expected) * 100, 2),
     }
