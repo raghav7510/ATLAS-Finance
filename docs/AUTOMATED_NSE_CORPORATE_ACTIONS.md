@@ -44,7 +44,8 @@ The runner applies ordered SQL files transactionally and records each completed 
 
 ## Identity policy
 
-- Only exact normalized company name + exact series matches are eligible.
+- If RSS supplies a series, only exact normalized company name + exact series matches are eligible.
+- If RSS omits series, an exact normalized company-name match is accepted only when it maps to exactly one valid instrument across all series in the official master. Multiple instruments are quarantined as ambiguous.
 - Punctuation and repeated whitespace are normalized; semantic aliases and fuzzy name matching are not.
 - Exactly one valid candidate yields symbol and ISIN.
 - Multiple candidates are quarantined as `ambiguous_multiple_master_rows`.
