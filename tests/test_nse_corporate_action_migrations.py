@@ -19,6 +19,7 @@ def test_migration_files_are_ordered_and_cover_identity_schema():
         "002_nse_security_master_identity.sql",
         "003_nse_security_master_raw_payload.sql",
         "004_nse_security_master_last_seen.sql",
+        "005_nse_corporate_action_reconciliation.sql",
     ]
     second = files[1].read_text(encoding="utf-8")
     assert "nse_security_master_snapshots" in second
@@ -28,3 +29,7 @@ def test_migration_files_are_ordered_and_cover_identity_schema():
     assert "raw_payload BYTEA" in third
     fourth = files[3].read_text(encoding="utf-8")
     assert "last_seen_at" in fourth
+    fifth = files[4].read_text(encoding="utf-8")
+    assert "nse_corporate_action_reconciliation_runs" in fifth
+    assert "provider_observations JSONB" in fifth
+    assert "results JSONB" in fifth
