@@ -68,3 +68,20 @@ def test_marks_old_snapshot_stale(tmp_path):
         root, as_of="2027-03-01T00:00:00Z", max_age_days=45
     )
     assert snapshot.freshness == "stale"
+
+
+def test_loads_published_20261221_nifty500_snapshot_with_full_isin_identity():
+    """The dated published membership snapshot must reconcile all 500 members."""
+    root = Path(__file__).resolve().parents[1] / "data" / "universe"
+    snapshot = load_universe_snapshot(root, as_of="2026-12-21T23:59:00Z")
+    priced = pricing_universe(snapshot)
+
+    assert snapshot.manifest["snapshot_date"] == "2026-12-21"
+    assert len(snapshot.members) == 500
+    assert len(priced) == 500
+    assert snapshot.members["symbol"].nunique() == 500
+    assert snapshot.members["isin"].nunique() == 500
+    assert snapshot.members["match_status"].eq("matched").all()
+    assert snapshot.members["instrument_id"].eq("NSE:" + snapshot.members["isin"]).all()
+    assert snapshot.manifest["unresolved_count"] == 0
+    assert snapshot.manifest["ambiguous_count"] == 0
