@@ -3,6 +3,40 @@ import os
 import pytest
 
 
+def _application_test_dsn(admin_dsn):
+    import psycopg
+    from psycopg.conninfo import make_conninfo
+
+    role_name = "atlas_app_test"
+    role_password = "atlas-app-test-password"
+    with psycopg.connect(admin_dsn) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (role_name,))
+            if cursor.fetchone() is None:
+                cursor.execute(
+                    "CREATE ROLE atlas_app_test LOGIN PASSWORD 'atlas-app-test-password'"
+                )
+            else:
+                cursor.execute(
+                    "ALTER ROLE atlas_app_test LOGIN PASSWORD 'atlas-app-test-password'"
+                )
+            cursor.execute("GRANT USAGE ON SCHEMA public TO atlas_app_test")
+            cursor.execute(
+                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO atlas_app_test"
+            )
+            cursor.execute(
+                "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO atlas_app_test"
+            )
+            cursor.execute(
+                "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname=%s",
+                (role_name,),
+            )
+            is_superuser, bypass_rls = cursor.fetchone()
+            assert not is_superuser
+            assert not bypass_rls
+    return make_conninfo(admin_dsn, user=role_name, password=role_password)
+
+
 @pytest.mark.skipif(
     not os.getenv("ATLAS_TEST_DATABASE_URL"),
     reason="Set ATLAS_TEST_DATABASE_URL to run PostgreSQL private workspace tests.",
@@ -16,8 +50,9 @@ def test_private_workspace_migration_and_rls_isolate_users():
     dsn = os.environ["ATLAS_TEST_DATABASE_URL"]
     apply_migrations(dsn)
     assert apply_private_workspace_migration(dsn) == ["006_private_portfolio_workspaces.sql"]
+    app_dsn = _application_test_dsn(dsn)
 
-    with psycopg.connect(dsn) as connection:
+    with psycopg.connect(app_dsn) as connection:
         with connection.cursor() as cursor:
             cursor.execute("SELECT set_config('atlas.user_id', %s, true)", ("user-a",))
             cursor.execute(
@@ -29,7 +64,7 @@ def test_private_workspace_migration_and_rls_isolate_users():
             )
         connection.commit()
 
-    with psycopg.connect(dsn) as connection:
+    with psycopg.connect(app_dsn) as connection:
         with connection.cursor() as cursor:
             cursor.execute("SELECT set_config('atlas.user_id', %s, true)", ("user-b",))
             cursor.execute("SELECT COUNT(*) FROM atlas_portfolio_accounts")
@@ -43,7 +78,7 @@ def test_private_workspace_migration_and_rls_isolate_users():
             )
         connection.commit()
 
-    with psycopg.connect(dsn) as connection:
+    with psycopg.connect(app_dsn) as connection:
         with connection.cursor() as cursor:
             cursor.execute("SELECT set_config('atlas.user_id', %s, true)", ("user-a",))
             cursor.execute("SELECT account_name FROM atlas_portfolio_accounts")
@@ -62,6 +97,7 @@ def test_broker_import_is_idempotent_and_preserves_source_row_numbers():
     from atlas.portfolio_store import persist_ledger_import
 
     dsn = os.environ["ATLAS_TEST_DATABASE_URL"]
+    app_dsn = _application_test_dsn(dsn)
     source_bytes = b"broker-statement-a"
     digest = hashlib.sha256(source_bytes).hexdigest()
     frame = pd.DataFrame([
@@ -70,17 +106,17 @@ def test_broker_import_is_idempotent_and_preserves_source_row_numbers():
     ], columns=["date", "action", "symbol", "quantity", "price", "fees", "taxes", "amount"])
     result = persist_ledger_import(
         frame, user_id="user-ledger", account_name="Primary",
-        broker_name="Broker A", file_sha256=digest, database_url=dsn,
+        broker_name="Broker A", file_sha256=digest, database_url=app_dsn,
     )
     assert result["status"] == "imported"
     assert result["accepted_count"] == 2
     replay = persist_ledger_import(
         frame, user_id="user-ledger", account_name="Primary",
-        broker_name="Broker A", file_sha256=digest, database_url=dsn,
+        broker_name="Broker A", file_sha256=digest, database_url=app_dsn,
     )
     assert replay["status"] == "already_imported"
 
-    with psycopg.connect(dsn) as connection:
+    with psycopg.connect(app_dsn) as connection:
         with connection.cursor() as cursor:
             cursor.execute("SELECT set_config('atlas.user_id', %s, true)", ("user-ledger",))
             cursor.execute(
@@ -97,7 +133,7 @@ def test_broker_import_is_idempotent_and_preserves_source_row_numbers():
     duplicate_digest = hashlib.sha256(b"broker-statement-b").hexdigest()
     duplicate = persist_ledger_import(
         frame.iloc[[0]], user_id="user-ledger", account_name="Primary",
-        broker_name="Broker A", file_sha256=duplicate_digest, database_url=dsn,
+        broker_name="Broker A", file_sha256=duplicate_digest, database_url=app_dsn,
     )
     assert duplicate["accepted_count"] == 0
     assert duplicate["review_count"] == 1
@@ -114,6 +150,7 @@ def test_holdings_snapshots_are_tenant_scoped_and_idempotent():
     from atlas.portfolio_store import list_holdings_snapshots, persist_holdings_snapshot
 
     dsn = os.environ["ATLAS_TEST_DATABASE_URL"]
+    app_dsn = _application_test_dsn(dsn)
     frame = pd.DataFrame([{
         "Symbol": "INFY", "Quantity": 10.0, "Average cost": 100.0,
         "Current price": 110.0, "Market value": 1100.0, "Cost value": 1000.0,
@@ -121,15 +158,15 @@ def test_holdings_snapshots_are_tenant_scoped_and_idempotent():
     digest = hashlib.sha256(b"holdings-file").hexdigest()
     first = persist_holdings_snapshot(
         frame, user_id="holdings-user", account_name="Primary",
-        broker_name="Broker A", file_sha256=digest, database_url=dsn,
+        broker_name="Broker A", file_sha256=digest, database_url=app_dsn,
     )
     second = persist_holdings_snapshot(
         frame, user_id="holdings-user", account_name="Primary",
-        broker_name="Broker A", file_sha256=digest, database_url=dsn,
+        broker_name="Broker A", file_sha256=digest, database_url=app_dsn,
     )
     assert first["status"] == "saved"
     assert second["status"] == "already_saved"
-    snapshots = list_holdings_snapshots(user_id="holdings-user", database_url=dsn)
+    snapshots = list_holdings_snapshots(user_id="holdings-user", database_url=app_dsn)
     assert len(snapshots) == 1
     assert snapshots.iloc[0]["file_sha256"] == digest
 
@@ -145,35 +182,36 @@ def test_user_workspace_deletion_removes_only_the_authenticated_tenant():
     )
 
     dsn = os.environ["ATLAS_TEST_DATABASE_URL"]
+    app_dsn = _application_test_dsn(dsn)
     user_id = "delete-user"
-    save_watchlist(user_id=user_id, name="Core", symbols=["INFY"], database_url=dsn)
+    save_watchlist(user_id=user_id, name="Core", symbols=["INFY"], database_url=app_dsn)
     save_scan(user_id=user_id, name="Quality", scan_type="fundamental",
-              configuration={"roe_min": 15}, database_url=dsn)
+              configuration={"roe_min": 15}, database_url=app_dsn)
     save_alert(user_id=user_id, name="INFY level", alert_type="price_above",
-               configuration={"symbol": "INFY", "threshold": 2000}, database_url=dsn)
+               configuration={"symbol": "INFY", "threshold": 2000}, database_url=app_dsn)
     save_research_note(user_id=user_id, symbol="INFY", title="Thesis",
-                       note_body="Test note", database_url=dsn)
+                       note_body="Test note", database_url=app_dsn)
     import hashlib
     import pandas as pd
     persist_holdings_snapshot(
         pd.DataFrame([{"Symbol":"INFY","Quantity":2.0,"Average cost":100.0}]),
         user_id=user_id, account_name="Primary", broker_name="Broker A",
-        file_sha256=hashlib.sha256(b"delete-holdings").hexdigest(), database_url=dsn,
+        file_sha256=hashlib.sha256(b"delete-holdings").hexdigest(), database_url=app_dsn,
     )
-    assert len(list_watchlists(user_id=user_id, database_url=dsn)) == 1
-    assert len(list_saved_scans(user_id=user_id, database_url=dsn)) == 1
-    assert len(list_alerts(user_id=user_id, database_url=dsn)) == 1
-    assert len(list_research_notes(user_id=user_id, database_url=dsn)) == 1
-    assert len(list_holdings_snapshots(user_id=user_id, database_url=dsn)) == 1
+    assert len(list_watchlists(user_id=user_id, database_url=app_dsn)) == 1
+    assert len(list_saved_scans(user_id=user_id, database_url=app_dsn)) == 1
+    assert len(list_alerts(user_id=user_id, database_url=app_dsn)) == 1
+    assert len(list_research_notes(user_id=user_id, database_url=app_dsn)) == 1
+    assert len(list_holdings_snapshots(user_id=user_id, database_url=app_dsn)) == 1
 
-    deleted = delete_user_workspace(user_id=user_id, database_url=dsn)
+    deleted = delete_user_workspace(user_id=user_id, database_url=app_dsn)
     assert deleted["atlas_saved_watchlists"] == 1
     assert deleted["atlas_saved_scans"] == 1
     assert deleted["atlas_user_alerts"] == 1
     assert deleted["atlas_research_notes"] == 1
-    assert list_watchlists(user_id=user_id, database_url=dsn).empty
-    assert list_saved_scans(user_id=user_id, database_url=dsn).empty
-    assert list_alerts(user_id=user_id, database_url=dsn).empty
-    assert list_research_notes(user_id=user_id, database_url=dsn).empty
-    assert list_holdings_snapshots(user_id=user_id, database_url=dsn).empty
-    assert list_portfolio_accounts(user_id=user_id, database_url=dsn).empty
+    assert list_watchlists(user_id=user_id, database_url=app_dsn).empty
+    assert list_saved_scans(user_id=user_id, database_url=app_dsn).empty
+    assert list_alerts(user_id=user_id, database_url=app_dsn).empty
+    assert list_research_notes(user_id=user_id, database_url=app_dsn).empty
+    assert list_holdings_snapshots(user_id=user_id, database_url=app_dsn).empty
+    assert list_portfolio_accounts(user_id=user_id, database_url=app_dsn).empty
