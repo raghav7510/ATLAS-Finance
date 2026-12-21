@@ -7,7 +7,7 @@
 - Portfolio transaction imports are validated by the FIFO ledger before persistence.
 - Re-importing the same file SHA-256 is idempotent.
 - An identical transaction fingerprint in a different file is stored as `potential_duplicate` for review; it is not silently double-counted.
-- Migration `006_private_portfolio_workspaces.sql` creates tenant-scoped accounts, import batches, transactions, statement rows, saved watchlists, saved scans, alerts and research notes.
+- Migration `006_private_portfolio_workspaces.sql` creates tenant-scoped accounts, import batches, transactions, broker statement rows, holdings snapshots, saved watchlists, saved scans, alerts and research notes.
 - Every private table enables and forces PostgreSQL row-level security using the transaction-local `atlas.user_id` setting.
 
 ## Required deployment configuration
@@ -43,7 +43,7 @@ The application role must not have `BYPASSRLS`. Grant only the required table pr
 3. Grant the role access only to the private workspace tables and required sequences, plus read-only access to the corporate-action source tables if lot adjustments are enabled.
 4. Configure OIDC redirect URI, client credentials and cookie secret in the deployment secret store.
 5. Set `ATLAS_REQUIRE_AUTH=true` and `ATLAS_APP_DATABASE_URL`.
-6. Test two distinct OIDC users: each must see only their own accounts, transactions, saved screens, watchlists, alerts and notes.
+6. Test two distinct OIDC users: each must see only their own accounts, transactions, statement rows, holdings snapshots, saved screens, watchlists, alerts and notes.
 7. Test same-file re-import, cross-file duplicate detection, invalid rows and transaction rollback.
 8. Verify database backups, restore drills, audit logging, retention and deletion procedures before production. The current Neon project does not permit automatic snapshot scheduling; see [Operations and Recovery](OPERATIONS_AND_RECOVERY.md).
 
@@ -53,7 +53,7 @@ The application role must not have `BYPASSRLS`. Grant only the required table pr
 - A repeated file hash returns the prior batch without inserting another copy.
 - A transaction fingerprint match from a different file is marked `potential_duplicate` and linked to the existing transaction for review.
 - No fuzzy matching, symbol-only identity guesses or automatic overwrite of previously imported transactions is permitted.
-- Corporate-action adjustments are not applied to broker holdings until the underlying exchange event, ISIN, ex-date and economic ratio are independently verified.
+- Corporate-action adjustments are applied chronologically only for normalized official NSE events with exact ISIN, ex-date and economic ratio. BSE-derived events are not yet ingested; the NSE RSS feed is incomplete.
 
 ## Not yet enabled
 
