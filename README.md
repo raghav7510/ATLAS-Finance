@@ -14,6 +14,10 @@ ATLAS Finance is a Streamlit-based Indian-equity research and portfolio analytic
 - **Portfolio Review:** holdings CSV/XLSX import, validation, allocation, cost basis, unrealised P&L and historical risk diagnostics.
 - **Transaction Ledger:** optional transaction-level CSV import, FIFO realised P&L, open-lot cost basis, dividend income, cash balance, latest-price valuation and XIRR when complete inputs are available.
 
+## Planned research workspace
+
+- **News Impact Intelligence (blueprint):** event-centric market and stock news research, direct/related-company exposure mapping, next-session briefing, source-linked impact assessments and post-event reaction analysis. This is a documented design, not an implemented feature yet. See [blueprint](docs/NEWS_IMPACT_INTELLIGENCE_BLUEPRINT.md).
+
 ## Deployment
 
 The application is deployed through **Streamlit Community Cloud** from the repository root using `app.py`. The project does not require a separate frontend or FastAPI service.
