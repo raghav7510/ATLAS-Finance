@@ -8,6 +8,7 @@ import streamlit as st
 
 from atlas.market_data import MarketDataError, YahooFinanceProvider, latest_raw_close_prices
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
+from atlas.quote_coverage import quote_coverage_summary
 from atlas.market_analytics import market_breadth, sector_performance
 from atlas.technical import calculate_indicators
 from atlas.fundamentals import FundamentalsError, YahooFundamentalsProvider, calculate_fundamental_metrics
@@ -423,18 +424,48 @@ if page=="Home":
         universe_status=str(quotes["Universe"].iloc[0]) if "Universe" in quotes.columns and not quotes.empty else "Universe status unavailable"
         universe_name="NIFTY 500" if universe_status.startswith("NIFTY 500") else "NIFTY 50"
         usable=quotes[~quotes["Instrument"].isin(["NIFTY 50","BANK NIFTY","SENSEX"])].copy()
-        usable["Status"]=np.where(usable.Price.notna(),"Quote available","Unavailable")
+        coverage=quote_coverage_summary(
+            usable,
+            usable["Instrument"].astype(str).tolist(),
+            as_of=pd.Timestamp.now(tz="UTC"),
+            max_age_days=5,
+        )
+        usable["Status"]=np.where(
+            usable.Price.notna(),
+            np.where(
+                usable["As of"].notna()
+                & (pd.to_datetime(usable["As of"],errors="coerce",utc=True)
+                   >= pd.Timestamp.now(tz="UTC")-pd.Timedelta(days=5)),
+                "Quote available · recent",
+                "Quote available · stale/undated",
+            ),
+            "Unavailable",
+        )
         usable=usable.sort_values("Change %",ascending=False,na_position="last")
         q1,q2,q3,q4=st.columns(4)
-        universe_count=len(usable)
-        available_count=int(usable.Price.notna().sum())
+        universe_count=coverage["expected"]
+        available_count=coverage["available"]
         with q1: metric("UNIVERSE",universe_name,f"{universe_count} reconciled constituents" if universe_name=="NIFTY 500" else "Fallback watchlist")
-        with q2: metric("QUOTES AVAILABLE",str(available_count),f"{available_count/max(universe_count,1)*100:.1f}% coverage")
-        with q3: metric("UNAVAILABLE",str(universe_count-available_count),"No usable quote")
+        with q2: metric("QUOTES AVAILABLE",str(available_count),f"{coverage['coverage_pct']:.1f}% coverage")
+        with q3: metric("UNAVAILABLE",str(coverage["missing"]),"No usable quote")
         with q4:
-            latest=usable["As of"].dropna()
-            metric("LATEST OBSERVATION",latest.max().strftime("%d %b · %H:%M") if not latest.empty else "Unavailable","Provider timestamp")
-        st.caption(f"Universe provenance: {universe_status}. Quote coverage measures returned prices, not exchange completeness.")
+            latest=coverage["latest_observation"]
+            metric("LATEST OBSERVATION",pd.Timestamp(latest).strftime("%d %b · %H:%M") if latest else "Unavailable","Provider timestamp")
+        st.caption(
+            f"Universe provenance: {universe_status}. Fresh within 5 calendar days: "
+            f"{coverage['fresh']}/{universe_count}; stale: {coverage['stale']}; "
+            f"invalid/future timestamps: {coverage['invalid_timestamp']}. "
+            "Coverage measures returned third-party prices, not exchange completeness."
+        )
+        if coverage["missing_symbols"]:
+            with st.expander(f"Unavailable symbols ({coverage['missing']})"):
+                st.write(", ".join(coverage["missing_symbols"]))
+        if coverage["stale_symbols"]:
+            with st.expander(f"Stale quotes ({coverage['stale']})"):
+                st.write(", ".join(coverage["stale_symbols"]))
+        if coverage["invalid_timestamp_symbols"]:
+            with st.expander(f"Quotes with invalid/future timestamps ({coverage['invalid_timestamp']})"):
+                st.write(", ".join(coverage["invalid_timestamp_symbols"]))
         st.markdown("")
         tab1,tab2,tab3,tab4=st.tabs(["Market breadth","Constituent table","Leaders & laggards","Sector overview"])
         with tab1:
