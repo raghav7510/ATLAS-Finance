@@ -14,9 +14,9 @@ WITH latest_run AS (
     LIMIT 1
 ),
 latest_master AS (
-    SELECT retrieved_at, payload_sha256, row_count
+    SELECT last_seen_at AS retrieved_at, payload_sha256, row_count
     FROM nse_security_master_snapshots
-    ORDER BY retrieved_at DESC
+    ORDER BY last_seen_at DESC
     LIMIT 1
 ),
 candidate_health AS (
