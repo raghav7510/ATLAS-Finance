@@ -180,7 +180,7 @@ def persist_nse_rss_observations(
                 ON CONFLICT (payload_sha256, symbol, series) DO NOTHING
                 """,
                 [
-                    (master_hash, str(row.company_name), str(row.symbol), str(row.series), str(row.isin))
+                    (master_hash, str(row.symbol), str(row.series), str(row.company_name), str(row.isin))
                     for row in security_master.itertuples(index=False)
                 ],
             )
