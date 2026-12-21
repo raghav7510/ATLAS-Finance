@@ -9,7 +9,8 @@ The job:
 2. Parses source fields conservatively.
 3. Persists the exact XML and ingestion-run metadata in PostgreSQL.
 4. Upserts each feed item using a deterministic observation key, retaining first-seen/last-seen timestamps and a seen counter.
-5. Uploads a short-retention execution artifact for troubleshooting.
+5. Classifies explicit dividend, stock-split, bonus and other event wording into a separate normalized-candidate table.
+6. Uploads a short-retention execution artifact for troubleshooting.
 
 ## Required one-time configuration
 
@@ -24,8 +25,16 @@ Do not commit credentials or put them in workflow YAML. The workflow deliberatel
 
 - `nse_corporate_action_ingestion_runs`: one record per unique source payload/retrieval, including raw XML bytes, HTTP metadata and channel metadata.
 - `nse_corporate_action_observations`: deduplicated feed items, raw descriptions, extracted source fields, date parsing status, first/last seen timestamps and repeat count.
+- `nse_corporate_action_event_candidates`: conservative event classification, numeric terms only where explicit, original purpose text, normalization rule and unresolved identity status.
 
-Schema creation is idempotent and occurs inside the ingestion transaction.
+## Event normalization policy
+
+- Dividend: normalize only an explicit rupee amount stated per share.
+- Stock split: normalize only an explicit face-value subdivision stating both old and new face value; share multiplier is old face value divided by new face value.
+- Share consolidation: kept distinct from a stock split; multiplier is also old face value divided by new face value.
+- Bonus: normalize only an explicit `BONUS n:d` ratio, stored as bonus shares per existing share. Bonus is never treated as a stock split.
+- Rights, buybacks and other/ambiguous descriptions are classified or quarantined without inventing numeric economics.
+- Every candidate remains `pending_exact_security_identity`. The RSS title's company name is not used to infer a ticker or ISIN.
 
 ## Automation guarantees and limitations
 
@@ -33,14 +42,14 @@ Schema creation is idempotent and occurs inside the ingestion transaction.
 - Items without a GUID use a deterministic hash of source URL and raw item fields.
 - Failed fetches, parse errors and database failures fail the workflow.
 - GitHub scheduled workflows are best-effort and may be delayed; this is not a guaranteed five-minute SLA.
-- The RSS feed is rolling and is not a complete historical corporate-action master. Missed items cannot be assumed recoverable.
-- This stage stores discovery observations only. It does not infer ISIN/ticker from company names, normalize dividend/split/bonus economics, or reconcile Yahoo Finance.
+- The RSS feed is a rolling discovery feed and is not certified as a complete historical corporate-action master. Missed items cannot be assumed recoverable.
+- This stage does not resolve securities, retrieve official notices, reconcile Yahoo Finance, or certify adjusted-close methodology.
 - Artifact retention is diagnostic only. PostgreSQL is the durable record.
 - No user portfolio or broker credentials are stored.
 
 ## Next stages
 
-1. Resolve securities through official identifiers and dated NSE instrument masters.
-2. Normalize dividend, split and bonus events from source-supported fields.
-3. Reconcile provider action observations and quarantine exceptions.
+1. Resolve security identity through exact exchange identifiers and dated security-master records; never fuzzy-match company names.
+2. Retrieve and preserve the official exchange/issuer notice or structured corporate-action record.
+3. Reconcile provider observations against official records using ISIN + ex-date + event type.
 4. Validate adjusted-price behaviour and publish coverage/quality metrics.
