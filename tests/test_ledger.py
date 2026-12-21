@@ -126,3 +126,19 @@ def test_xirr_accepts_timezone_aware_valuation_dates():
     })
     result = xirr(flows, 1100, pd.Timestamp("2026-01-01", tz="Asia/Kolkata"))
     assert result == pytest.approx(10.0, abs=0.01)
+
+def test_ledger_preserves_open_lot_dates_and_isin_identity_for_corporate_actions():
+    frame = ledger([
+        ["2026-01-01", "DEPOSIT", "", np.nan, np.nan, 0, 0, 10000],
+        ["2026-01-02", "BUY", "INFY", 10, 100, 10, 0, np.nan],
+        ["2026-01-03", "BUY", "INFY", 5, 120, 0, 0, np.nan],
+        ["2026-01-04", "SELL", "INFY", 12, 130, 5, 0, np.nan],
+    ])
+    result = process_ledger(frame, symbol_to_isin={"INFY": "INE009A01021"})
+    assert len(result.open_lots) == 1
+    lot = result.open_lots.iloc[0]
+    assert lot["isin"] == "INE009A01021"
+    assert lot["symbol"] == "INFY"
+    assert lot["acquired_at"] == pd.Timestamp("2026-01-03")
+    assert lot["quantity"] == pytest.approx(3)
+    assert lot["cost_basis"] == pytest.approx(360)
