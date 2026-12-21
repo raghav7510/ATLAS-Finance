@@ -279,7 +279,7 @@ def run_yahoo_nse_corporate_action_reconciliation(
     started = now or datetime.now(timezone.utc)
     if started.tzinfo is None:
         raise ValueError("now must be timezone-aware.")
-    local_today = started.astimezone(pd.Timestamp.now(tz="Asia/Kolkata").tzinfo).date()
+    local_today = pd.Timestamp(started).tz_convert("Asia/Kolkata").date()
     start_date = (local_today - timedelta(days=lookback_days)).isoformat()
     end_date = local_today.isoformat()
 
