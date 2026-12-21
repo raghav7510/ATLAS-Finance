@@ -1,0 +1,55 @@
+# Private workspaces, authentication and broker-statement persistence
+
+## Current implementation
+
+- Streamlit OIDC login is used as the identity boundary when `ATLAS_REQUIRE_AUTH=true`.
+- The application derives the tenant key from the authenticated OIDC `sub`; it never accepts a user id from a form.
+- Portfolio transaction imports are validated by the FIFO ledger before persistence.
+- Re-importing the same file SHA-256 is idempotent.
+- An identical transaction fingerprint in a different file is stored as `potential_duplicate` for review; it is not silently double-counted.
+- Migration `006_private_portfolio_workspaces.sql` creates tenant-scoped accounts, import batches, transactions, statement rows, saved watchlists, saved scans, alerts and research notes.
+- Every private table enables and forces PostgreSQL row-level security using the transaction-local `atlas.user_id` setting.
+
+## Required deployment configuration
+
+Configure Streamlit OIDC in the deployment's private secrets store; do not commit credentials:
+
+```toml
+[auth]
+redirect_uri = "https://YOUR-ATLAS-HOST/oauth2callback"
+cookie_secret = "GENERATE-A-LONG-RANDOM-SECRET"
+client_id = "YOUR-OIDC-CLIENT-ID"
+client_secret = "YOUR-OIDC-CLIENT-SECRET"
+server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
+```
+
+Configure deployment environment variables:
+
+- `ATLAS_REQUIRE_AUTH=true`
+- `ATLAS_APP_DATABASE_URL`: PostgreSQL URL for a dedicated application role.
+- `ATLAS_DEV_DATABASE_URL`: reserved for automated development ingestion/reconciliation workflows; do not reuse it as the user-facing application credential.
+
+The application role must not have `BYPASSRLS`. Grant only the required table privileges. The schema migration must be applied before enabling the private persistence controls.
+
+## Migration and role release checklist
+
+1. Apply migration 006 to the intended development branch using the reviewed migration process.
+2. Create a dedicated application role with no `BYPASSRLS` privilege.
+3. Grant the role access only to the private workspace tables and required sequences.
+4. Configure OIDC redirect URI, client credentials and cookie secret in the deployment secret store.
+5. Set `ATLAS_REQUIRE_AUTH=true` and `ATLAS_APP_DATABASE_URL`.
+6. Test two distinct OIDC users: each must see only their own accounts, transactions, saved screens, watchlists, alerts and notes.
+7. Test same-file re-import, cross-file duplicate detection, invalid rows and transaction rollback.
+8. Verify database backups, restore drills, audit logging, retention and deletion procedures before production.
+
+## Broker statement reconciliation policy
+
+- The import pipeline validates rows before persistence.
+- A repeated file hash returns the prior batch without inserting another copy.
+- A transaction fingerprint match from a different file is marked `potential_duplicate` and linked to the existing transaction for review.
+- No fuzzy matching, symbol-only identity guesses or automatic overwrite of previously imported transactions is permitted.
+- Corporate-action adjustments are not applied to broker holdings until the underlying exchange event, ISIN, ex-date and economic ratio are independently verified.
+
+## Not yet enabled
+
+Migration 006 has been added to the repository but has not been applied to Neon. The OIDC provider, deployment secrets, app database role, and cross-user isolation tests require deployment-owner configuration and verification. The application remains in development mode unless `ATLAS_REQUIRE_AUTH=true` is set.
