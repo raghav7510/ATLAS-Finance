@@ -58,4 +58,4 @@ Install dependencies from `requirements.txt`, then run:
     python -m pytest -q
     streamlit run app.py
 
-The implementation plan and phase exit criteria are in [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md). Provider selection and licensing constraints are in [docs/DATA_PROVIDER_REGISTER.md](docs/DATA_PROVIDER_REGISTER.md). Privacy, retention and security release requirements are in [docs/PRIVACY_AND_DATA_RETENTION.md](docs/PRIVACY_AND_DATA_RETENTION.md).
+The implementation plan and phase exit criteria are in [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md). Provider selection and licensing constraints are in [docs/DATA_PROVIDER_REGISTER.md](docs/DATA_PROVIDER_REGISTER.md). Privacy, retention and security release requirements are in [docs/PRIVACY_AND_DATA_RETENTION.md](docs/PRIVACY_AND_DATA_RETENTION.md). Backup, recovery and scheduled operations are in [docs/OPERATIONS_AND_RECOVERY.md](docs/OPERATIONS_AND_RECOVERY.md).
