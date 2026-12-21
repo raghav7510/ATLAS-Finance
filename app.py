@@ -1,5 +1,6 @@
 from __future__ import annotations
 from datetime import datetime, timezone
+from dataclasses import replace
 from html import escape as html_escape
 import hashlib
 import json
@@ -24,11 +25,12 @@ from atlas.operating_metrics import normalise_operating_metrics, latest_observat
 from atlas.ledger import LedgerError, portfolio_valuation, process_ledger, xirr
 from atlas.auth import authentication_required, authenticated_subject
 from atlas.portfolio_store import (
-    PortfolioStoreError, persist_ledger_import, save_watchlist, save_scan,
+    PortfolioStoreError, persist_ledger_import, load_verified_nse_corporate_actions, save_watchlist, save_scan,
     save_alert, save_research_note, list_watchlists, list_saved_scans,
     list_alerts, list_research_notes, record_alert_evaluation,
 )
 from atlas.alerts import AlertEvaluationError, evaluate_price_alert
+from atlas.corporate_action_accounting import apply_verified_corporate_actions, CorporateActionAccountingError
 from atlas.scanner import scan_technical_universe
 
 st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
@@ -120,9 +122,15 @@ try:
         (str(row.symbol), str(row.symbol) + ".NS")
         for row in _atlas_pricing_members.itertuples(index=False)
     ]
+    SYMBOL_TO_ISIN = {
+        str(row.symbol): str(row.isin)
+        for row in _atlas_pricing_members.itertuples(index=False)
+        if pd.notna(row.isin) and str(row.isin).strip()
+    }
     NIFTY_UNIVERSE_ERROR = None
 except (FileNotFoundError, ValueError, KeyError, OSError) as _universe_error:
     NIFTY_UNIVERSE = []
+    SYMBOL_TO_ISIN = {}
     NIFTY_UNIVERSE_ERROR = str(_universe_error)
 
 INDEX_SYMBOLS=[("NIFTY 50","^NSEI"),("BANK NIFTY","^NSEBANK"),("SENSEX","^BSESN")]
@@ -1261,7 +1269,39 @@ elif page=="Portfolio Review":
     if ledger_upload is not None:
         try:
             ledger_frame=pd.read_csv(ledger_upload)
-            ledger_result=process_ledger(ledger_frame)
+            ledger_result=process_ledger(ledger_frame, symbol_to_isin=SYMBOL_TO_ISIN)
+            corporate_dividends=pd.DataFrame()
+            if os.getenv("ATLAS_CORPORATE_ACTIONS_DATABASE_URL") or os.getenv("ATLAS_APP_DATABASE_URL"):
+                try:
+                    _identified_lots=ledger_result.open_lots.dropna(subset=["isin"])
+                    _events=load_verified_nse_corporate_actions(
+                        isins=sorted(_identified_lots["isin"].astype(str).unique().tolist())
+                    )
+                    if not _events.empty and not _identified_lots.empty:
+                        _adjustment=apply_verified_corporate_actions(
+                            _identified_lots,_events,as_of=pd.Timestamp.now(tz="Asia/Kolkata")
+                        )
+                        _adjusted_lots=_adjustment["lots"]
+                        _unidentified_lots=ledger_result.open_lots.loc[
+                            ledger_result.open_lots["isin"].isna()
+                        ]
+                        _all_lots=pd.concat([_adjusted_lots,_unidentified_lots],ignore_index=True)
+                        _positions=(
+                            _all_lots.groupby("symbol",as_index=False)
+                            .agg(quantity=("quantity","sum"),cost_basis=("cost_basis","sum"))
+                        )
+                        _positions["average_cost"]=_positions["cost_basis"]/_positions["quantity"]
+                        ledger_result=replace(ledger_result,positions=_positions,open_lots=_all_lots)
+                        corporate_dividends=_adjustment["dividend_entitlements"]
+                        st.caption(
+                            f"Applied {_adjustment['applied_event_ids'].__len__()} verified NSE corporate-action "
+                            "events to identified FIFO lots. Unresolved ISINs were not adjusted."
+                        )
+                        if not corporate_dividends.empty:
+                            st.info("Estimated dividend entitlements are shown separately and are not added to ledger cash; reconcile them against the broker statement to avoid double counting.")
+                            st.dataframe(corporate_dividends,use_container_width=True,hide_index=True)
+                except Exception as exc:
+                    st.warning(f"Verified corporate-action lot adjustments unavailable: {exc}")
             if AUTHENTICATED_USER_ID:
                 persist_col1, persist_col2, persist_col3 = st.columns([1, 1, 1.2])
                 with persist_col1:
