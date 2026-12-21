@@ -222,3 +222,40 @@ def test_daily_orchestrator_reconciles_and_persists(database_url, monkeypatch):
                 (report["run_id"],),
             )
             assert cursor.fetchone() == (1, {"matched": 1})
+
+def test_missing_provider_action_columns_are_unavailable_not_zero_events(monkeypatch):
+    import atlas.instrument_mapping
+
+    index = pd.DatetimeIndex(["2026-12-20", "2026-12-21"], tz="Asia/Kolkata")
+    frame = pd.DataFrame({
+        "open": [100.0, 100.0], "high": [101.0, 101.0],
+        "low": [99.0, 99.0], "close": [100.0, 100.0],
+        "volume": [1000, 1100],
+    }, index=index)
+    history = PriceHistory(
+        symbol="ALPHA.NS",
+        frame=frame,
+        provenance=DataProvenance(
+            provider="yfinance",
+            retrieved_at="2026-12-22T10:05:00+00:00",
+            as_of="2026-12-21T00:00:00+05:30",
+            data_status="third_party_delayed_or_eod",
+            is_exchange_authorised=False,
+        ),
+    )
+    monkeypatch.setattr(
+        atlas.instrument_mapping,
+        "fetch_mapped_history",
+        lambda provider, symbol, **kwargs: history,
+    )
+
+    events, coverage = fetch_yahoo_provider_events(
+        ["ALPHA"],
+        start_date="2026-12-01",
+        end_date="2026-12-31",
+        provider=object(),
+    )
+
+    assert events.empty
+    assert coverage.iloc[0]["status"] == "unavailable"
+    assert "coverage is unknown" in coverage.iloc[0]["error"].lower()
