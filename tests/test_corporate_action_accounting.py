@@ -92,3 +92,26 @@ def test_wrong_economic_units_are_rejected():
     ])
     with pytest.raises(CorporateActionAccountingError, match="Unexpected value unit"):
         apply_verified_corporate_actions(lot_frame(), events, as_of="2026-12-22")
+
+def test_invalid_lot_isin_and_nonfinite_values_are_rejected():
+    lots = lot_frame()
+    lots.loc[0, "isin"] = "INFY"
+    with pytest.raises(CorporateActionAccountingError, match="valid exact ISIN"):
+        apply_verified_corporate_actions(
+            lots, pd.DataFrame([event("split-1", "stock_split", 2, "NEW_SHARES_PER_OLD_SHARE")]),
+            as_of="2026-12-22",
+        )
+    lots = lot_frame()
+    lots.loc[0, "quantity"] = float("inf")
+    with pytest.raises(CorporateActionAccountingError, match="finite"):
+        apply_verified_corporate_actions(
+            lots, pd.DataFrame([event("split-1", "stock_split", 2, "NEW_SHARES_PER_OLD_SHARE")]),
+            as_of="2026-12-22",
+        )
+
+
+def test_event_requires_identifier_and_value_unit():
+    item = event("split-1", "stock_split", 2, "NEW_SHARES_PER_OLD_SHARE")
+    item["event_id"] = None
+    with pytest.raises(CorporateActionAccountingError, match="missing identity"):
+        apply_verified_corporate_actions(lot_frame(), pd.DataFrame([item]), as_of="2026-12-22")
