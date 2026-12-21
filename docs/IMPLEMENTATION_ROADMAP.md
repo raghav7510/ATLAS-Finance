@@ -238,6 +238,7 @@ Provider evaluation:
 - Added post-ingestion health diagnostics for source freshness, security-master age, identity resolution and manual-review counts.
 - Verified live development ingestion: three distinct RSS observations and three normalized candidates, all three identities uniquely resolved; repeated polls did not create duplicate observation/candidate rows.
 - Added CI coverage for the full regression suite, PostgreSQL 16 migration/persistence integration tests, Python compilation and Streamlit startup smoke test.
+- Independent structured corporate-action cross-check (DalalOS, BSE source, data as of 21 December 2026): GAIL's ₹5 dividend and SBCL's 2:1 bonus match the RSS candidates; Bosch's 10:2 split matches, but the structured source also reports a separate 3:1 Bosch bonus on the same ex-date that was not present in the RSS item. This is direct evidence that the RSS feed is not a complete corporate-action master and that reconciliation must report source-only events rather than treating RSS absence as proof no event exists.
 - **Release boundary:** the development database is migrated and verified. Production has not been migrated or switched to the production database. The pipeline does not yet reconcile official notices against provider events, adjust portfolio history/lots, or certify corporate-action completeness. RSS remains a rolling discovery feed, not a complete historical event master.
 
 ### Phase 2 — Market data and Home terminal
