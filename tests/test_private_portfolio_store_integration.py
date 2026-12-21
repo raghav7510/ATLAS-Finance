@@ -4,21 +4,27 @@ import pytest
 
 
 def _application_test_dsn(admin_dsn):
+    import secrets
     import psycopg
+    from psycopg import sql
     from psycopg.conninfo import make_conninfo
 
     role_name = "atlas_app_test"
-    role_password = "atlas-app-test-password"
+    role_password = secrets.token_urlsafe(32)
     with psycopg.connect(admin_dsn) as connection:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (role_name,))
             if cursor.fetchone() is None:
                 cursor.execute(
-                    "CREATE ROLE atlas_app_test LOGIN PASSWORD 'atlas-app-test-password'"
+                    sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
+                        sql.Identifier(role_name), sql.Literal(role_password)
+                    )
                 )
             else:
                 cursor.execute(
-                    "ALTER ROLE atlas_app_test LOGIN PASSWORD 'atlas-app-test-password'"
+                    sql.SQL("ALTER ROLE {} LOGIN PASSWORD {}").format(
+                        sql.Identifier(role_name), sql.Literal(role_password)
+                    )
                 )
             cursor.execute("GRANT USAGE ON SCHEMA public TO atlas_app_test")
             cursor.execute(
