@@ -1,5 +1,8 @@
+from pathlib import Path
+
 import pandas as pd
 
+from atlas.nse_corporate_action_rss import parse_nse_corporate_action_rss
 from atlas.nse_security_identity import resolve_nse_rss_identity
 
 
@@ -96,3 +99,18 @@ def test_missing_series_is_ambiguous_when_issuer_has_multiple_master_series():
     assert result["identity_status"] == "ambiguous_multiple_master_rows"
     assert result["identity_candidate_count"] == 2
     assert result["isin"] is None
+
+
+def test_actual_nse_rss_fixture_preserves_series_for_exact_identity_resolution():
+    fixture = Path(__file__).parent / "fixtures" / "nse_corporate_actions_rss_sample.xml"
+    parsed = parse_nse_corporate_action_rss(fixture.read_bytes())
+    security_master = master([
+        {"company_name": "GAIL (India) Limited", "symbol": "GAIL", "series": "EQ", "isin": "INE129A01019"},
+        {"company_name": "Bosch Limited", "symbol": "BOSCHLTD", "series": "EQ", "isin": "INE323A01026"},
+        {"company_name": "Shivalik Bimetal Controls Limited", "symbol": "SBCL", "series": "EQ", "isin": "INE386G01018"},
+    ])
+    resolved = resolve_nse_rss_identity(parsed["items"], security_master)
+    assert [row["identity_status"] for row in resolved] == [
+        "resolved_exact_name_series", "resolved_exact_name_series", "resolved_exact_name_series"
+    ]
+    assert [row["symbol"] for row in resolved] == ["GAIL", "BOSCHLTD", "SBCL"]
