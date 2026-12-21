@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import os
 from typing import Any
+from atlas.nse_corporate_action_normalizer import normalise_nse_rss_event
 
 
 
@@ -47,6 +48,26 @@ CREATE INDEX IF NOT EXISTS idx_nse_ca_observations_company
     ON nse_corporate_action_observations (company_name);
 CREATE INDEX IF NOT EXISTS idx_nse_ca_runs_retrieved_at
     ON nse_corporate_action_ingestion_runs (retrieved_at DESC);
+CREATE TABLE IF NOT EXISTS nse_corporate_action_event_candidates (
+    observation_id TEXT PRIMARY KEY REFERENCES nse_corporate_action_observations(observation_id) ON DELETE CASCADE,
+    company_name TEXT,
+    ex_date DATE,
+    series TEXT,
+    event_type TEXT NOT NULL,
+    normalization_status TEXT NOT NULL,
+    value NUMERIC,
+    value_unit TEXT,
+    ratio_numerator NUMERIC,
+    ratio_denominator NUMERIC,
+    raw_purpose TEXT NOT NULL,
+    normalization_rule TEXT,
+    identity_status TEXT NOT NULL,
+    normalized_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_nse_ca_candidates_ex_date
+    ON nse_corporate_action_event_candidates (ex_date);
+CREATE INDEX IF NOT EXISTS idx_nse_ca_candidates_status
+    ON nse_corporate_action_event_candidates (normalization_status, identity_status);
 """
 
 
@@ -91,6 +112,7 @@ def persist_nse_rss_observations(
         f"{source_url}|{retrieved_at.isoformat()}|{payload_hash}".encode("utf-8")
     ).hexdigest()
 
+    normalized_count = 0
     with psycopg.connect(dsn, connect_timeout=15) as connection:
         with connection.cursor() as cursor:
             cursor.execute(SCHEMA_SQL)
@@ -170,9 +192,46 @@ def persist_nse_rss_observations(
                 else:
                     updated += 1
 
+                candidate = normalise_nse_rss_event(item)
+                cursor.execute(
+                    """
+                    INSERT INTO nse_corporate_action_event_candidates (
+                        observation_id, company_name, ex_date, series, event_type,
+                        normalization_status, value, value_unit, ratio_numerator,
+                        ratio_denominator, raw_purpose, normalization_rule,
+                        identity_status, normalized_at
+                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT (observation_id) DO UPDATE SET
+                        company_name = EXCLUDED.company_name,
+                        ex_date = EXCLUDED.ex_date,
+                        series = EXCLUDED.series,
+                        event_type = EXCLUDED.event_type,
+                        normalization_status = EXCLUDED.normalization_status,
+                        value = EXCLUDED.value,
+                        value_unit = EXCLUDED.value_unit,
+                        ratio_numerator = EXCLUDED.ratio_numerator,
+                        ratio_denominator = EXCLUDED.ratio_denominator,
+                        raw_purpose = EXCLUDED.raw_purpose,
+                        normalization_rule = EXCLUDED.normalization_rule,
+                        identity_status = EXCLUDED.identity_status,
+                        normalized_at = EXCLUDED.normalized_at
+                    """,
+                    (
+                        observation_id, candidate["company_name"], candidate["ex_date"],
+                        candidate["series"], candidate["event_type"],
+                        candidate["normalization_status"], candidate["value"],
+                        candidate["value_unit"], candidate["ratio_numerator"],
+                        candidate["ratio_denominator"], candidate["raw_purpose"],
+                        candidate["normalization_rule"], candidate["identity_status"],
+                        retrieved_at,
+                    ),
+                )
+                normalized_count += 1
+
     return {
         "run_id": run_id,
         "feed_items": len(parsed["items"]),
         "new_observations": inserted,
         "repeat_observations": updated,
+        "normalized_candidates": normalized_count,
     }
