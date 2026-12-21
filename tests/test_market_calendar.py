@@ -60,4 +60,5 @@ def test_weekend_observation_is_invalid_unless_special_session():
         evaluated_at="2026-11-08T20:00:00+05:30",
     )
     assert weekend["status"] == "invalid_session_date"
-    assert muhurat["status"] == "fresh"
+    assert muhurat["status"] == "unknown"
+    assert muhurat["calendar_status"] == "special_session_hours_unverified"
