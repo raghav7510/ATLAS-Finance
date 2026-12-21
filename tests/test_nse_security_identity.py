@@ -24,13 +24,14 @@ def test_resolves_only_exact_normalized_name_and_series():
     assert result["isin"] == "INE000A01011"
 
 
-def test_does_not_resolve_by_name_without_series():
+def test_resolves_exact_name_without_series_only_when_master_match_is_unique():
     result = resolve_nse_rss_identity(
         [{"company_name": "Alpha Industries Limited", "source_fields": {}}],
         master(),
     )[0]
-    assert result["identity_status"] == "unresolved_missing_name_or_series"
-    assert result["isin"] is None
+    assert result["identity_status"] == "resolved_exact_name_unique_master"
+    assert result["identity_match_method"] == "exact_normalized_company_name_unique_master_instrument"
+    assert result["isin"] == "INE000A01011"
 
 
 def test_does_not_fuzzy_match_company_names():
@@ -83,3 +84,15 @@ def test_null_values_in_security_master_are_skipped_not_crashing():
     )[0]
     assert result["identity_status"] == "resolved_exact_name_series"
     assert result["isin"] == "INE000A01011"
+
+
+def test_missing_series_is_ambiguous_when_issuer_has_multiple_master_series():
+    rows = master().to_dict("records")
+    rows.append({"company_name": "Alpha Industries Limited", "symbol": "ALPHA", "series": "BE", "isin": "INE000A01012"})
+    result = resolve_nse_rss_identity(
+        [{"company_name": "Alpha Industries Limited", "source_fields": {}}],
+        master(rows),
+    )[0]
+    assert result["identity_status"] == "ambiguous_multiple_master_rows"
+    assert result["identity_candidate_count"] == 2
+    assert result["isin"] is None
