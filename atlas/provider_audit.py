@@ -4,6 +4,8 @@ from datetime import datetime
 import math
 import pandas as pd
 
+from atlas.instrument_mapping import yahoo_instrument_route
+
 def classify_observation(frame, *, evaluated_at: datetime, max_age_days: int) -> dict:
     if frame is None or frame.empty:
         return {"status":"missing","price":None,"as_of":None,"age_days":None,"rows":0}
@@ -39,9 +41,6 @@ def extract_symbol_frame(raw: pd.DataFrame, ticker: str, batch_size: int):
                     return None
         return None
     return raw if batch_size == 1 else None
-
-
-from atlas.instrument_mapping import yahoo_instrument_route
 
 
 def alternate_yahoo_tickers(symbol: str) -> tuple[str, ...]:
