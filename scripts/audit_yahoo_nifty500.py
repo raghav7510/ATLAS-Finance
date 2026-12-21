@@ -12,7 +12,7 @@ import yfinance as yf
 
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
-from atlas.provider_audit import classify_observation, extract_symbol_frame
+from atlas.provider_audit import classify_observation, extract_symbol_frame, alternate_yahoo_tickers
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
 
 def main():
@@ -54,22 +54,31 @@ def main():
             fallback_as_of=None
             fallback_age_days=None
             fallback_error=None
+            fallback_ticker=None
             if result["status"] not in ("available_fresh","available_stale"):
-                try:
-                    direct=yf.Ticker(ticker).history(
-                        period=args.period,interval="1d",auto_adjust=False,actions=False)
-                    fallback=classify_observation(
-                        direct,evaluated_at=evaluated,max_age_days=args.max_age_days)
-                    fallback_status=fallback["status"]
-                    fallback_price=fallback["price"]
-                    fallback_as_of=fallback["as_of"]
-                    fallback_age_days=fallback["age_days"]
-                except Exception as exc:
-                    fallback_status="request_error"
-                    fallback_error=f"{type(exc).__name__}: {exc}"
+                # Retry the primary NSE ticker, then only explicitly verified aliases.
+                candidates=(ticker, *alternate_yahoo_tickers(symbol))
+                for candidate in candidates:
+                    try:
+                        direct=yf.Ticker(candidate).history(
+                            period=args.period,interval="1d",auto_adjust=False,actions=False)
+                        fallback=classify_observation(
+                            direct,evaluated_at=evaluated,max_age_days=args.max_age_days)
+                        fallback_status=fallback["status"]
+                        fallback_price=fallback["price"]
+                        fallback_as_of=fallback["as_of"]
+                        fallback_age_days=fallback["age_days"]
+                        fallback_ticker=candidate
+                        if fallback_status in ("available_fresh","available_stale"):
+                            break
+                    except Exception as exc:
+                        fallback_status="request_error"
+                        fallback_error=f"{type(exc).__name__}: {exc}"
+                        fallback_ticker=candidate
             records.append({
                 "symbol":symbol,"yahoo_ticker":ticker,**result,
                 "direct_fallback_status":fallback_status,
+                "direct_fallback_ticker":fallback_ticker,
                 "direct_fallback_price":fallback_price,
                 "direct_fallback_as_of":fallback_as_of,
                 "direct_fallback_age_days":fallback_age_days,
