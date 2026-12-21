@@ -39,7 +39,7 @@ The final notice must identify the actual hosting regions, subprocessors, transf
 Proposed policy, subject to counsel and business approval:
 - Keep portfolio transactions, holdings snapshots and saved research while the account remains active and the user continues to request the service.
 - Provide user-initiated workspace deletion. The implementation deletes user-scoped portfolio accounts (and dependent imports/snapshots) plus watchlists, scans, alerts and research notes.
-- Define a separate retention schedule for security logs, backups, import evidence, billing records and records that must be retained by law.
+- Retain required security/access logs for at least the period prescribed by applicable rules; DPDP Rules 2025 Rule 6(1)(e) specifies a one-year minimum for relevant logs once that rule is in force. Define separate schedules for backups, import evidence, billing records and records that must be retained by law.
 - Ensure deleted user data expires from backups under a documented backup lifecycle; immediate deletion from immutable backups may not be technically possible.
 - Do not use uploaded portfolio data for model training or unrelated profiling.
 
@@ -73,4 +73,4 @@ The Digital Personal Data Protection Act 2023 and DPDP Rules 2025 have phased co
 
 Primary references:
 - Digital Personal Data Protection Act 2023: https://www.meity.gov.in/static/uploads/2024/02/Digital-Personal-Data-Protection-Act-2023.pdf
-- Digital Personal Data Protection Rules 2025, Gazette notification G.S.R. 846(E) / notification of 13 November 2025: https://www.meity.gov.in/static/uploads/2025/11/53450e6e5dc0bfa85ebd78686cadad39.pdf
+- Digital Personal Data Protection Rules 2025, Gazette notification G.S.R. 846(E), 13 November 2025: https://www.meity.gov.in/static/uploads/2025/11/53450e6e5dc0bfa85ebd78686cadad39.pdf
