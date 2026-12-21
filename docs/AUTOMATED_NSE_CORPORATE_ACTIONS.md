@@ -23,6 +23,16 @@ Create a managed PostgreSQL database and add its connection string as the reposi
 
 Do not commit credentials or put them in workflow YAML. The workflow deliberately fails closed if the secret is absent; it does not report success when observations were not durably stored.
 
+## Database migrations
+
+Schema changes are versioned under `migrations/`; ingestion no longer creates or alters tables at runtime. Apply migrations once before enabling ingestion, using a direct (non-pooled) PostgreSQL connection:
+
+```bash
+python -m scripts.migrate_nse_corporate_actions
+```
+
+The runner applies ordered SQL files transactionally and records each completed migration in `atlas_schema_migrations`. Run it against the intended environment explicitly. The development branch has been migrated and verified; production migration is a separate release operation and must be completed before enabling the scheduled production workflow.
+
 ## Tables
 
 - `nse_corporate_action_ingestion_runs`: one record per unique RSS payload/retrieval and security-master version, including raw XML bytes and HTTP/channel metadata.
