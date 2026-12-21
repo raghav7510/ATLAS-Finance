@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 import pandas as pd
-from atlas.provider_audit import classify_observation, extract_symbol_frame, alternate_yahoo_tickers
+from atlas.provider_audit import classify_observation, extract_symbol_frame, alternate_yahoo_tickers, resolved_observation_status
 
 def test_fresh_and_stale_observations():
     now=datetime(2026,12,21,12,tzinfo=timezone.utc)
@@ -32,3 +32,18 @@ def test_verified_yahoo_alias_is_explicit_and_unknown_symbols_have_none():
     assert alternate_yahoo_tickers("BAGMANE") == ("BAGMANE.BO",)
     assert alternate_yahoo_tickers("bagmane") == ("BAGMANE.BO",)
     assert alternate_yahoo_tickers("UNKNOWN") == ()
+
+
+def test_resolved_status_uses_primary_when_available():
+    assert resolved_observation_status("available_fresh", "available_stale") == "available_fresh"
+    assert resolved_observation_status("available_stale", "available_fresh") == "available_stale"
+
+
+def test_resolved_status_uses_successful_verified_fallback():
+    assert resolved_observation_status("invalid_price", "available_fresh") == "available_fresh"
+    assert resolved_observation_status("missing", "available_stale") == "available_stale"
+
+
+def test_resolved_status_does_not_hide_unresolved_primary_failure():
+    assert resolved_observation_status("invalid_price", "missing") == "invalid_price"
+    assert resolved_observation_status("batch_error", "request_error") == "batch_error"
