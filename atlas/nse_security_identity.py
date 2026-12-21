@@ -16,11 +16,16 @@ import pandas as pd
 ISIN_RE = re.compile(r"^IN[A-Z0-9]{10}$")
 
 
-def _normalise_name(value: Any) -> str:
-    """Normalize superficial punctuation/spacing, not semantic name variants."""
+def _text(value: Any) -> str:
+    """Convert a scalar to text without treating pandas NA as a boolean."""
     if value is None or pd.isna(value):
         return ""
-    value = str(value).casefold().strip()
+    return str(value).strip()
+
+
+def _normalise_name(value: Any) -> str:
+    """Normalize superficial punctuation/spacing, not semantic name variants."""
+    value = _text(value).casefold()
     value = re.sub(r"[^a-z0-9]+", " ", value)
     return re.sub(r"\s+", " ", value).strip()
 
@@ -45,9 +50,9 @@ def resolve_nse_rss_identity(
     indexed: dict[tuple[str, str], list[dict[str, str]]] = defaultdict(list)
     for row in security_master.to_dict("records"):
         name = _normalise_name(row.get("company_name"))
-        series = str(row.get("series") or "").strip().upper()
-        isin = str(row.get("isin") or "").strip().upper()
-        symbol = str(row.get("symbol") or "").strip().upper()
+        series = _text(row.get("series")).upper()
+        isin = _text(row.get("isin")).upper()
+        symbol = _text(row.get("symbol")).upper()
         if not name or not series or not symbol or not ISIN_RE.fullmatch(isin):
             continue
         indexed[(name, series)].append(
@@ -59,7 +64,7 @@ def resolve_nse_rss_identity(
         result = dict(observation)
         source_name = _normalise_name(observation.get("company_name"))
         fields = observation.get("source_fields") or {}
-        source_series = str(fields.get("series") or "").strip().upper()
+        source_series = _text(fields.get("series")).upper()
         result.update(
             symbol=None,
             isin=None,
