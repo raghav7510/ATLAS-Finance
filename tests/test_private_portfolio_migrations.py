@@ -8,6 +8,7 @@ def test_private_workspace_migration_creates_all_required_persistence_surfaces()
     sql = MIGRATION.read_text(encoding="utf-8")
     for table in (
         "atlas_portfolio_accounts",
+        "atlas_portfolio_holdings_snapshots",
         "atlas_portfolio_import_batches",
         "atlas_portfolio_transactions",
         "atlas_portfolio_statement_rows",
