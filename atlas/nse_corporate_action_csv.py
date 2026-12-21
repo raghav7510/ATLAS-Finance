@@ -39,7 +39,7 @@ class NSECorporateActionImportError(ValueError):
 
 
 def _column_key(value: object) -> str:
-    return " ".join(str(value).strip().lower().replace("_", " ").split())
+    return " ".join(str(value).strip().lower().replace("_", " ").replace("-", " ").split())
 
 
 def _resolve_columns(frame: pd.DataFrame) -> dict[str, str]:
