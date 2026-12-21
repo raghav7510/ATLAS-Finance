@@ -79,6 +79,13 @@ def normalise_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
         raise MarketDataError("Provider returned missing, non-numeric or non-finite OHLCV values.")
     if "adjusted_close" in data.columns:
         data["adjusted_close"] = pd.to_numeric(data["adjusted_close"], errors="coerce")
+    for action_column in ("dividends", "stock_splits"):
+        if action_column in data.columns:
+            data[action_column] = pd.to_numeric(data[action_column], errors="coerce")
+            if data[action_column].isna().any() or not data[action_column].map(math.isfinite).all():
+                raise MarketDataError(f"Corporate-action field {action_column} contains invalid values.")
+            if (data[action_column] < 0).any():
+                raise MarketDataError(f"Corporate-action field {action_column} cannot be negative.")
     if (data[["open", "high", "low", "close"]] <= 0).any().any():
         raise MarketDataError("OHLC prices must be positive.")
     if (data["volume"] < 0).any():
@@ -121,6 +128,35 @@ def adjusted_close_series(frame: pd.DataFrame) -> pd.Series:
     return series.copy()
 
 
+def corporate_action_events(frame: pd.DataFrame) -> pd.DataFrame:
+    """Extract provider-reported dividend and split events without inferring events.
+
+    A zero value means the provider reported no event for that session. Missing
+    action columns mean event coverage is unknown, not that no events occurred.
+    """
+    if not isinstance(frame, pd.DataFrame) or frame.empty:
+        raise MarketDataError("Corporate-action observations are unavailable because price history is empty.")
+    required = {"dividends", "stock_splits"}
+    missing = required.difference(frame.columns)
+    if missing:
+        raise MarketDataError(
+            "Corporate-action coverage is unknown; provider response omitted: "
+            + ", ".join(sorted(missing)) + "."
+        )
+    events = []
+    for date, row in frame.iterrows():
+        dividend = float(row["dividends"])
+        split = float(row["stock_splits"])
+        if dividend > 0:
+            events.append({"date": date, "event_type": "dividend", "value": dividend})
+        if split > 0:
+            events.append({"date": date, "event_type": "stock_split", "value": split})
+    result = pd.DataFrame(events, columns=["date", "event_type", "value"])
+    if not result.empty:
+        result = result.sort_values(["date", "event_type"]).reset_index(drop=True)
+    return result
+
+
 def latest_raw_close_prices(histories: dict[str, PriceHistory]) -> dict[str, float]:
     """Return the latest unadjusted close by caller-supplied instrument key.
 
@@ -159,7 +195,7 @@ class YahooFinanceProvider:
             raise ValueError("symbol is required.")
         try:
             raw = yf.Ticker(ticker).history(
-                period=period, interval=interval, auto_adjust=False, actions=False
+                period=period, interval=interval, auto_adjust=False, actions=True
             )
         except Exception as exc:
             raise MarketDataError(f"Yahoo Finance request failed for {ticker}: {exc}") from exc
@@ -204,7 +240,7 @@ class YahooFinanceProvider:
             try:
                 raw = yf.download(
                     chunk, period=period, interval=interval, group_by="ticker",
-                    auto_adjust=False, actions=False, progress=False,
+                    auto_adjust=False, actions=True, progress=False,
                     threads=True, timeout=25,
                 )
             except Exception as exc:
