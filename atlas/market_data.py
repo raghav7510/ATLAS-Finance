@@ -92,6 +92,35 @@ def normalise_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
     return data.sort_index()
 
 
+def adjusted_close_series(frame: pd.DataFrame) -> pd.Series:
+    """Return validated adjusted closes for historical total-return analysis.
+
+    Unlike raw close, adjusted close is required to account for provider-
+    represented distributions and splits. Missing, partial, non-finite or
+    non-positive adjusted data invalidates the series; callers must not
+    silently substitute raw close.
+    """
+    if not isinstance(frame, pd.DataFrame) or frame.empty:
+        raise MarketDataError("Adjusted close is unavailable because price history is empty.")
+    if "adjusted_close" not in frame.columns:
+        raise MarketDataError(
+            "Adjusted close is unavailable; historical total-return analysis was not calculated."
+        )
+    series = pd.to_numeric(frame["adjusted_close"], errors="coerce")
+    values = series.to_numpy(dtype=float)
+    if series.isna().any() or not all(math.isfinite(float(value)) for value in values):
+        raise MarketDataError(
+            "Adjusted close contains missing, non-numeric or non-finite observations; "
+            "historical total-return analysis was not calculated."
+        )
+    if (series <= 0).any():
+        raise MarketDataError(
+            "Adjusted close contains non-positive observations; "
+            "historical total-return analysis was not calculated."
+        )
+    return series.copy()
+
+
 def latest_raw_close_prices(histories: dict[str, PriceHistory]) -> dict[str, float]:
     """Return the latest unadjusted close by caller-supplied instrument key.
 

@@ -6,7 +6,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from atlas.market_data import MarketDataError, YahooFinanceProvider, latest_raw_close_prices
+from atlas.market_data import MarketDataError, YahooFinanceProvider, latest_raw_close_prices, adjusted_close_series
 from atlas.instrument_mapping import fetch_mapped_batch_history, fetch_mapped_history, yahoo_route_label
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
 from atlas.quote_coverage import quote_coverage_summary
@@ -104,13 +104,14 @@ def fetch_index_history(period="1mo"):
     provider=YahooFinanceProvider()
     try:
         history=provider.get_history("^NSEI",period=period,interval="1d")
+        return adjusted_close_series(history.frame)
     except MarketDataError:
+        # Benchmark total-return analysis must not silently substitute raw close.
         return pd.Series(dtype=float)
-    column="adjusted_close" if "adjusted_close" in history.frame.columns else "close"
-    return pd.to_numeric(history.frame[column],errors="coerce").dropna()
 
 @st.cache_data(ttl=900,show_spinner=False)
 def fetch_portfolio_history(symbols):
+    """Fetch adjusted closes only; raw-close substitution is prohibited here."""
     requested={"NIFTY 50":"^NSEI"}
     requested.update({
         str(sym).strip().upper():str(sym).strip().upper()
@@ -122,12 +123,24 @@ def fetch_portfolio_history(symbols):
         YahooFinanceProvider(), requested, period="1y", interval="1d"
     )
     columns={}
+    excluded={}
     for instrument,history in histories.items():
-        column="adjusted_close" if "adjusted_close" in history.frame.columns else "close"
-        columns[instrument]=pd.to_numeric(history.frame[column],errors="coerce")
+        try:
+            columns[instrument]=adjusted_close_series(history.frame)
+        except MarketDataError as exc:
+            excluded[instrument]=str(exc)
+    for instrument in requested:
+        if instrument not in histories:
+            excluded[instrument]="Price history unavailable from the configured provider."
     if not columns:
-        return pd.DataFrame()
-    return pd.DataFrame(columns).sort_index().dropna(axis=1,how="all").dropna(how="all")
+        result=pd.DataFrame()
+        result.attrs["excluded_symbols"]=excluded
+        result.attrs["requested_symbols"]=list(requested)
+        return result
+    result=pd.DataFrame(columns).sort_index().dropna(axis=1,how="all").dropna(how="all")
+    result.attrs["excluded_symbols"]=excluded
+    result.attrs["requested_symbols"]=list(requested)
+    return result
 
 
 @st.cache_data(ttl=900,show_spinner=False)
@@ -1248,6 +1261,22 @@ elif page=="Portfolio Review":
             except Exception:
                 hist=pd.DataFrame()
         available=[sym for sym in h["Symbol"] if sym in hist.columns] if not hist.empty else []
+        adjusted_exclusions=hist.attrs.get("excluded_symbols",{}) if isinstance(hist,pd.DataFrame) else {}
+        if adjusted_exclusions:
+            excluded_holdings={sym:reason for sym,reason in adjusted_exclusions.items() if sym in set(h["Symbol"])}
+            if excluded_holdings:
+                st.warning(
+                    f"{len(excluded_holdings)} holding(s) were excluded from historical total-return "
+                    "and risk analytics because adjusted-close data was unavailable or invalid. "
+                    "Raw close was not substituted."
+                )
+                with st.expander("Adjusted-price exclusions"):
+                    st.dataframe(
+                        pd.DataFrame(
+                            [{"Symbol":sym,"Reason":reason} for sym,reason in excluded_holdings.items()]
+                        ),
+                        use_container_width=True,hide_index=True,
+                    )
         risk_table=pd.DataFrame()
         portfolio_daily=pd.Series(dtype=float)
         if available:
@@ -1300,7 +1329,7 @@ elif page=="Portfolio Review":
                     fig=px.line(comparison,x="Date",y="Growth of 100",color="Series",template="plotly_dark",title="Portfolio proxy vs NIFTY 50 · growth of 100")
                     fig.update_layout(paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",height=300,margin=dict(l=10,r=10,t=45,b=10),legend_title=None)
                     st.plotly_chart(fig,use_container_width=True)
-                st.caption("Risk estimates use up to one year of available daily adjusted prices. Portfolio history is a current-weight proxy, not a time-weighted account return. VaR is not a maximum-loss estimate.")
+                st.caption("Risk estimates use up to one year of validated adjusted-close history for total-return analysis. Instruments without complete, positive, finite adjusted-close observations are excluded; raw close is reserved for current mark-to-market valuation. Portfolio history is a current-weight proxy, not a time-weighted account return. VaR is not a maximum-loss estimate.")
                 heading("Holding-level risk ranking","Higher scores mean higher observed volatility and drawdown relative to the other holdings in this portfolio.")
                 display_risk=risk_table.copy()
                 st.dataframe(display_risk.style.format({"Weight %":"{:.2f}%","Annualised volatility %":"{:.1f}%","Max drawdown %":"{:.1f}%","1Y price change %":"{:+.1f}%"}),use_container_width=True,hide_index=True)
