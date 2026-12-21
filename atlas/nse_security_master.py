@@ -28,6 +28,7 @@ def parse_nse_equity_security_master(
     *,
     retrieved_at: str | None = None,
     source_url: str = NSE_EQUITY_MASTER_URL,
+    minimum_rows: int = 1,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Parse a complete CSV response and reject malformed or suspicious snapshots."""
     if not isinstance(payload, bytes) or not payload:
@@ -59,8 +60,10 @@ def parse_nse_equity_security_master(
                            for key, column in selected.items()})
     for key in master.columns:
         master[key] = master[key].replace("", pd.NA)
-    if master.empty:
-        raise NSESecurityMasterError("NSE security-master CSV has no rows.")
+    if len(master) < minimum_rows:
+        raise NSESecurityMasterError(
+            f"NSE security-master CSV has {len(master)} rows; minimum expected is {minimum_rows}."
+        )
     if master[list(REQUIRED_COLUMNS)].isna().any().any():
         raise NSESecurityMasterError("NSE security master contains blank required identity fields.")
     master["symbol"] = master["symbol"].str.upper()
@@ -113,7 +116,7 @@ def fetch_nse_equity_security_master(
         raise NSESecurityMasterError(f"Could not fetch NSE security master: {exc}") from exc
     payload = response.content
     master, metadata = parse_nse_equity_security_master(
-        payload, source_url=source_url
+        payload, source_url=source_url, minimum_rows=1000
     )
     metadata["http_status"] = int(response.status_code)
     metadata["content_type"] = response.headers.get("Content-Type", "")
