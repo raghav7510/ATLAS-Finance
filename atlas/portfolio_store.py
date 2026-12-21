@@ -1,0 +1,290 @@
+"""Tenant-scoped PostgreSQL persistence for portfolio ledgers and saved research.
+
+Requires migration 006 and a non-BYPASSRLS application database role. The caller
+must pass the authenticated OIDC subject, never a user id supplied by a form.
+"""
+from __future__ import annotations
+
+from hashlib import sha256
+import json
+import os
+from typing import Any
+
+import pandas as pd
+
+from atlas.ledger import LedgerError, normalise_ledger
+
+
+class PortfolioStoreError(RuntimeError):
+    """Raised when private portfolio persistence is unavailable or inconsistent."""
+
+
+def _json_value(value: Any) -> Any:
+    if pd.isna(value):
+        return None
+    if isinstance(value, pd.Timestamp):
+        return value.isoformat()
+    if hasattr(value, "item"):
+        return value.item()
+    return value
+
+
+def transaction_fingerprint(row: dict[str, Any]) -> str:
+    """Stable fingerprint used to flag possible duplicate broker statement rows."""
+    fields = {
+        "date": pd.Timestamp(row["date"]).date().isoformat(),
+        "action": str(row["action"]).upper(),
+        "symbol": str(row.get("symbol") or "").upper(),
+        "quantity": None if pd.isna(row.get("quantity")) else format(float(row["quantity"]), ".8f"),
+        "price": None if pd.isna(row.get("price")) else format(float(row["price"]), ".8f"),
+        "fees": format(float(row.get("fees") or 0), ".8f"),
+        "taxes": format(float(row.get("taxes") or 0), ".8f"),
+        "amount": None if pd.isna(row.get("amount")) else format(float(row["amount"]), ".8f"),
+    }
+    payload = json.dumps(fields, sort_keys=True, separators=(",", ":"))
+    return sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _validate_identity(user_id: str, database_url: str | None) -> tuple[str, str]:
+    subject = str(user_id or "").strip()
+    dsn = database_url or os.environ.get("ATLAS_APP_DATABASE_URL")
+    if not subject:
+        raise PortfolioStoreError("An authenticated OIDC subject is required.")
+    if not dsn:
+        raise PortfolioStoreError("ATLAS_APP_DATABASE_URL is not configured.")
+    if len(subject) > 512:
+        raise PortfolioStoreError("Authenticated subject exceeds the supported length.")
+    return subject, dsn
+
+
+def _set_tenant(cursor, user_id: str) -> None:
+    cursor.execute("SELECT set_config('atlas.user_id', %s, true)", (user_id,))
+
+
+def persist_ledger_import(
+    frame: pd.DataFrame,
+    *,
+    user_id: str,
+    account_name: str,
+    broker_name: str,
+    file_sha256: str,
+    database_url: str | None = None,
+) -> dict[str, Any]:
+    """Validate and persist a transaction ledger; possible duplicates are quarantined.
+
+    Re-importing the same file hash is idempotent. Similar transactions from a
+    different file are retained as review rows, not silently double-counted.
+    """
+    subject, dsn = _validate_identity(user_id, database_url)
+    account = str(account_name or "").strip()
+    broker = str(broker_name or "").strip()
+    digest = str(file_sha256 or "").strip().lower()
+    if not account or not broker:
+        raise PortfolioStoreError("Account name and broker name are required.")
+    if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        raise PortfolioStoreError("file_sha256 must be a 64-character SHA-256 hex digest.")
+    clean = normalise_ledger(frame)
+    try:
+        import psycopg
+        from psycopg.types.json import Jsonb
+    except ImportError as exc:
+        raise PortfolioStoreError("Install psycopg[binary]>=3.2,<4.") from exc
+
+    accepted = 0
+    review = 0
+    rejected = 0
+    batch_id = None
+    with psycopg.connect(dsn, connect_timeout=15) as connection:
+        with connection.cursor() as cursor:
+            _set_tenant(cursor, subject)
+            cursor.execute(
+                """
+                INSERT INTO atlas_portfolio_accounts (user_id, account_name, broker_name)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (user_id, account_name)
+                DO UPDATE SET broker_name = EXCLUDED.broker_name, updated_at = NOW()
+                RETURNING account_id
+                """,
+                (subject, account, broker),
+            )
+            account_id = cursor.fetchone()[0]
+            cursor.execute(
+                """
+                SELECT batch_id, import_status, row_count, accepted_count, review_count, rejected_count
+                FROM atlas_portfolio_import_batches
+                WHERE user_id = %s AND file_sha256 = %s
+                """,
+                (subject, digest),
+            )
+            existing = cursor.fetchone()
+            if existing:
+                return {
+                    "status": "already_imported", "batch_id": str(existing[0]),
+                    "import_status": existing[1], "row_count": existing[2],
+                    "accepted_count": existing[3], "review_count": existing[4],
+                    "rejected_count": existing[5],
+                }
+            statement_date = clean["date"].max().date()
+            cursor.execute(
+                """
+                INSERT INTO atlas_portfolio_import_batches (
+                    user_id, account_id, broker_name, file_sha256, statement_date,
+                    row_count, import_status
+                ) VALUES (%s, %s, %s, %s, %s, %s, 'accepted')
+                RETURNING batch_id
+                """,
+                (subject, account_id, broker, digest, statement_date, len(clean)),
+            )
+            batch_id = cursor.fetchone()[0]
+            seen_in_file: dict[str, str] = {}
+            for row_number, row in enumerate(clean.to_dict("records"), start=1):
+                fingerprint = transaction_fingerprint(row)
+                raw_row = {key: _json_value(value) for key, value in row.items()}
+                cursor.execute(
+                    """
+                    SELECT transaction_id
+                    FROM atlas_portfolio_transactions
+                    WHERE user_id = %s AND transaction_fingerprint = %s
+                    ORDER BY created_at
+                    LIMIT 1
+                    """,
+                    (subject, fingerprint),
+                )
+                prior = cursor.fetchone()
+                duplicate_id = prior[0] if prior else seen_in_file.get(fingerprint)
+                if duplicate_id:
+                    status = "potential_duplicate"
+                    issue = "An identical transaction fingerprint already exists; confirm whether this is a duplicate or a legitimate repeated fill."
+                    review += 1
+                else:
+                    cursor.execute(
+                        """
+                        INSERT INTO atlas_portfolio_transactions (
+                            user_id, account_id, batch_id, source_row_number,
+                            transaction_date, action, symbol, quantity, price, fees,
+                            taxes, amount, transaction_fingerprint, raw_row
+                        ) VALUES (
+                            %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s
+                        ) RETURNING transaction_id
+                        """,
+                        (
+                            subject, account_id, batch_id, row_number,
+                            row["date"].date(), row["action"],
+                            row["symbol"] or None,
+                            None if pd.isna(row["quantity"]) else float(row["quantity"]),
+                            None if pd.isna(row["price"]) else float(row["price"]),
+                            float(row["fees"]), float(row["taxes"]),
+                            None if pd.isna(row["amount"]) else float(row["amount"]),
+                            fingerprint, Jsonb(raw_row),
+                        ),
+                    )
+                    duplicate_id = cursor.fetchone()[0]
+                    seen_in_file[fingerprint] = duplicate_id
+                    status = "accepted"
+                    issue = None
+                    accepted += 1
+                cursor.execute(
+                    """
+                    INSERT INTO atlas_portfolio_statement_rows (
+                        user_id, batch_id, source_row_number, row_fingerprint,
+                        raw_row, reconciliation_status, matched_transaction_id, issue
+                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+                    """,
+                    (
+                        subject, batch_id, row_number, fingerprint, Jsonb(raw_row),
+                        status, duplicate_id, issue,
+                    ),
+                )
+            import_status = "review_required" if review or rejected else "accepted"
+            cursor.execute(
+                """
+                UPDATE atlas_portfolio_import_batches
+                SET accepted_count=%s, review_count=%s, rejected_count=%s, import_status=%s
+                WHERE batch_id=%s AND user_id=%s
+                """,
+                (accepted, review, rejected, import_status, batch_id, subject),
+            )
+    return {
+        "status": "imported", "batch_id": str(batch_id),
+        "import_status": import_status, "row_count": len(clean),
+        "accepted_count": accepted, "review_count": review, "rejected_count": rejected,
+    }
+
+
+def list_portfolio_accounts(*, user_id: str, database_url: str | None = None) -> pd.DataFrame:
+    subject, dsn = _validate_identity(user_id, database_url)
+    try:
+        import psycopg
+    except ImportError as exc:
+        raise PortfolioStoreError("Install psycopg[binary]>=3.2,<4.") from exc
+    with psycopg.connect(dsn, connect_timeout=15) as connection:
+        with connection.cursor() as cursor:
+            _set_tenant(cursor, subject)
+            cursor.execute(
+                """
+                SELECT account_id, account_name, broker_name, base_currency, created_at, updated_at
+                FROM atlas_portfolio_accounts
+                WHERE user_id = %s ORDER BY account_name
+                """,
+                (subject,),
+            )
+            rows = cursor.fetchall()
+            columns = [item.name for item in cursor.description]
+    return pd.DataFrame(rows, columns=columns)
+
+
+def save_watchlist(
+    *, user_id: str, name: str, symbols: list[str], database_url: str | None = None,
+) -> str:
+    subject, dsn = _validate_identity(user_id, database_url)
+    clean = list(dict.fromkeys(str(symbol).strip().upper() for symbol in symbols if str(symbol).strip()))
+    if not name.strip() or not clean or len(clean) > 500:
+        raise PortfolioStoreError("Watchlist needs a name and between 1 and 500 symbols.")
+    try:
+        import psycopg
+        from psycopg.types.json import Jsonb
+    except ImportError as exc:
+        raise PortfolioStoreError("Install psycopg[binary]>=3.2,<4.") from exc
+    with psycopg.connect(dsn, connect_timeout=15) as connection:
+        with connection.cursor() as cursor:
+            _set_tenant(cursor, subject)
+            cursor.execute(
+                """
+                INSERT INTO atlas_saved_watchlists (user_id, name, symbols)
+                VALUES (%s,%s,%s)
+                ON CONFLICT (user_id, name)
+                DO UPDATE SET symbols=EXCLUDED.symbols, updated_at=NOW()
+                RETURNING watchlist_id
+                """,
+                (subject, name.strip(), Jsonb(clean)),
+            )
+            return str(cursor.fetchone()[0])
+
+
+def save_scan(
+    *, user_id: str, name: str, scan_type: str, configuration: dict,
+    database_url: str | None = None,
+) -> str:
+    subject, dsn = _validate_identity(user_id, database_url)
+    if not name.strip() or not scan_type.strip() or not isinstance(configuration, dict):
+        raise PortfolioStoreError("Saved scan requires a name, type and JSON configuration.")
+    try:
+        import psycopg
+        from psycopg.types.json import Jsonb
+    except ImportError as exc:
+        raise PortfolioStoreError("Install psycopg[binary]>=3.2,<4.") from exc
+    with psycopg.connect(dsn, connect_timeout=15) as connection:
+        with connection.cursor() as cursor:
+            _set_tenant(cursor, subject)
+            cursor.execute(
+                """
+                INSERT INTO atlas_saved_scans (user_id, name, scan_type, configuration)
+                VALUES (%s,%s,%s,%s)
+                ON CONFLICT (user_id, name)
+                DO UPDATE SET scan_type=EXCLUDED.scan_type,
+                              configuration=EXCLUDED.configuration, updated_at=NOW()
+                RETURNING scan_id
+                """,
+                (subject, name.strip(), scan_type.strip(), Jsonb(configuration)),
+            )
+            return str(cursor.fetchone()[0])
