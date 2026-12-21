@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from atlas.corporate_action_pipeline import (
+    load_latest_nse_symbol_isin_map,
     load_persisted_nse_corporate_action_events,
     reconcile_persisted_nse_corporate_actions,
 )
@@ -220,13 +221,14 @@ def test_persisted_exchange_event_reconciles_to_provider_event(database_url):
     )
     assert len(exchange) == 1
     assert exchange.iloc[0]["isin"] == "INE000A01011"
+    assert load_latest_nse_symbol_isin_map(database_url) == {"ALPHA": "INE000A01011"}
     provider = pd.DataFrame([{
         "symbol": "ALPHA", "date": "2026-12-24", "event_type": "dividend",
         "value": 5.0, "provider": "test-provider",
         "retrieved_at": "2026-12-22T10:05:00+05:30",
     }])
     result = reconcile_persisted_nse_corporate_actions(
-        provider, {"ALPHA": "INE000A01011"}, database_url,
+        provider, None, database_url,
         start_date="2026-12-24", end_date="2026-12-24",
     )
     assert len(result) == 1
