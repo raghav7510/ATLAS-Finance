@@ -158,3 +158,33 @@ def test_rejects_payload_hash_mismatch_before_persistence(database_url):
             security_master_raw_payload=b"stable-master-snapshot",
             database_url=database_url,
         )
+
+
+def test_new_poll_updates_existing_observation_without_duplicate_event(database_url):
+    parsed, raw, http, master, master_meta = sample_inputs()
+    first = persist_nse_rss_observations(
+        parsed, raw, http, security_master=master,
+        security_master_metadata=master_meta,
+        security_master_raw_payload=b"stable-master-snapshot",
+        database_url=database_url,
+    )
+    later = dict(parsed)
+    later["retrieved_at"] = "2026-12-22T10:05:00+05:30"
+    second = persist_nse_rss_observations(
+        later, raw, http, security_master=master,
+        security_master_metadata=master_meta,
+        security_master_raw_payload=b"stable-master-snapshot",
+        database_url=database_url,
+    )
+    assert first["new_observations"] == 1
+    assert second["new_observations"] == 0
+    assert second["repeat_observations"] == 1
+    import psycopg
+    with psycopg.connect(database_url) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT COUNT(*), MAX(seen_count) FROM nse_corporate_action_observations"
+            )
+            assert cursor.fetchone() == (1, 2)
+            cursor.execute("SELECT COUNT(*) FROM nse_corporate_action_event_candidates")
+            assert cursor.fetchone()[0] == 1
