@@ -5,8 +5,9 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import os
 from typing import Any
-from atlas.nse_corporate_action_normalizer import normalise_nse_rss_event
 
+from atlas.nse_corporate_action_normalizer import normalise_nse_rss_event
+from atlas.nse_security_identity import resolve_nse_rss_identity
 
 
 SCHEMA_SQL = """
@@ -22,6 +23,24 @@ CREATE TABLE IF NOT EXISTS nse_corporate_action_ingestion_runs (
     channel_metadata JSONB NOT NULL,
     raw_payload BYTEA NOT NULL
 );
+CREATE TABLE IF NOT EXISTS nse_security_master_snapshots (
+    payload_sha256 TEXT PRIMARY KEY,
+    source_url TEXT NOT NULL,
+    retrieved_at TIMESTAMPTZ NOT NULL,
+    payload_bytes BIGINT NOT NULL,
+    row_count INTEGER NOT NULL,
+    metadata JSONB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS nse_security_master_instruments (
+    payload_sha256 TEXT NOT NULL REFERENCES nse_security_master_snapshots(payload_sha256) ON DELETE CASCADE,
+    symbol TEXT NOT NULL,
+    series TEXT NOT NULL,
+    company_name TEXT NOT NULL,
+    isin TEXT NOT NULL,
+    PRIMARY KEY (payload_sha256, symbol, series)
+);
+CREATE INDEX IF NOT EXISTS idx_nse_security_master_isin
+    ON nse_security_master_instruments (isin);
 CREATE TABLE IF NOT EXISTS nse_corporate_action_observations (
     observation_id TEXT PRIMARY KEY,
     source_guid TEXT,
@@ -62,12 +81,29 @@ CREATE TABLE IF NOT EXISTS nse_corporate_action_event_candidates (
     raw_purpose TEXT NOT NULL,
     normalization_rule TEXT,
     identity_status TEXT NOT NULL,
+    symbol TEXT,
+    isin TEXT,
+    identity_match_method TEXT,
+    identity_candidate_count INTEGER NOT NULL DEFAULT 0,
+    security_master_sha256 TEXT REFERENCES nse_security_master_snapshots(payload_sha256),
     normalized_at TIMESTAMPTZ NOT NULL
 );
+ALTER TABLE nse_corporate_action_event_candidates
+    ADD COLUMN IF NOT EXISTS symbol TEXT;
+ALTER TABLE nse_corporate_action_event_candidates
+    ADD COLUMN IF NOT EXISTS isin TEXT;
+ALTER TABLE nse_corporate_action_event_candidates
+    ADD COLUMN IF NOT EXISTS identity_match_method TEXT;
+ALTER TABLE nse_corporate_action_event_candidates
+    ADD COLUMN IF NOT EXISTS identity_candidate_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE nse_corporate_action_event_candidates
+    ADD COLUMN IF NOT EXISTS security_master_sha256 TEXT;
 CREATE INDEX IF NOT EXISTS idx_nse_ca_candidates_ex_date
     ON nse_corporate_action_event_candidates (ex_date);
 CREATE INDEX IF NOT EXISTS idx_nse_ca_candidates_status
     ON nse_corporate_action_event_candidates (normalization_status, identity_status);
+CREATE INDEX IF NOT EXISTS idx_nse_ca_candidates_isin_ex_date
+    ON nse_corporate_action_event_candidates (isin, ex_date);
 """
 
 
@@ -92,9 +128,11 @@ def persist_nse_rss_observations(
     raw_payload: bytes,
     http_metadata: dict[str, Any],
     *,
+    security_master,
+    security_master_metadata: dict[str, Any],
     database_url: str | None = None,
 ) -> dict[str, int | str]:
-    """Persist one fetch and idempotently upsert all feed items in one transaction."""
+    """Persist source and validated master snapshots, then resolve identities exactly."""
     try:
         import psycopg
         from psycopg.types.json import Jsonb
@@ -108,14 +146,44 @@ def persist_nse_rss_observations(
     retrieved_at = _aware_datetime(parsed["retrieved_at"])
     source_url = parsed["source_url"]
     payload_hash = parsed["payload_sha256"]
+    master_hash = str(security_master_metadata["payload_sha256"])
+    master_retrieved_at = _aware_datetime(security_master_metadata["retrieved_at"])
+    resolved_items = resolve_nse_rss_identity(parsed["items"], security_master)
     run_id = sha256(
-        f"{source_url}|{retrieved_at.isoformat()}|{payload_hash}".encode("utf-8")
+        f"{source_url}|{retrieved_at.isoformat()}|{payload_hash}|{master_hash}".encode("utf-8")
     ).hexdigest()
 
     normalized_count = 0
+    resolved_count = 0
+    ambiguous_count = 0
     with psycopg.connect(dsn, connect_timeout=15) as connection:
         with connection.cursor() as cursor:
             cursor.execute(SCHEMA_SQL)
+            cursor.execute(
+                """
+                INSERT INTO nse_security_master_snapshots (
+                    payload_sha256, source_url, retrieved_at, payload_bytes, row_count, metadata
+                ) VALUES (%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (payload_sha256) DO NOTHING
+                """,
+                (
+                    master_hash, security_master_metadata["source_url"], master_retrieved_at,
+                    int(security_master_metadata["payload_bytes"]),
+                    int(security_master_metadata["row_count"]), Jsonb(security_master_metadata),
+                ),
+            )
+            cursor.executemany(
+                """
+                INSERT INTO nse_security_master_instruments (
+                    payload_sha256, symbol, series, company_name, isin
+                ) VALUES (%s,%s,%s,%s,%s)
+                ON CONFLICT (payload_sha256, symbol, series) DO NOTHING
+                """,
+                [
+                    (master_hash, str(row.company_name), str(row.symbol), str(row.series), str(row.isin))
+                    for row in security_master.itertuples(index=False)
+                ],
+            )
             cursor.execute(
                 """
                 INSERT INTO nse_corporate_action_ingestion_runs (
@@ -131,24 +199,22 @@ def persist_nse_rss_observations(
                     Jsonb(http_metadata), Jsonb(parsed["channel"]), raw_payload,
                 ),
             )
-            # Replaying the same payload at the same retrieval timestamp must
-            # not increment observation counters a second time.
             if cursor.fetchone() is None:
                 return {
                     "run_id": run_id,
                     "feed_items": len(parsed["items"]),
                     "new_observations": 0,
                     "repeat_observations": 0,
+                    "normalized_candidates": 0,
+                    "resolved_identities": 0,
+                    "ambiguous_identities": 0,
                     "duplicate_run": 1,
                 }
 
             inserted = 0
             updated = 0
-            for item in parsed["items"]:
+            for item, identity in zip(parsed["items"], resolved_items, strict=True):
                 observation_id = _observation_id(item, source_url)
-                pub_utc = item.get("published_at_utc")
-                local_unqualified = item.get("published_at_local_unqualified")
-                ex_date = item.get("ex_date")
                 cursor.execute(
                     """
                     INSERT INTO nse_corporate_action_observations (
@@ -180,10 +246,11 @@ def persist_nse_rss_observations(
                         observation_id, item.get("guid") or None, source_url,
                         item.get("title", ""), item.get("description", ""),
                         item.get("link", ""), item.get("pub_date_raw", ""),
-                        pub_utc, local_unqualified, item.get("published_at_parse_status", "unparsed"),
-                        item.get("company_name"), ex_date, item.get("title_parse_status", "unparsed"),
-                        Jsonb(item.get("source_fields", {})), retrieved_at, retrieved_at,
-                        payload_hash,
+                        item.get("published_at_utc"), item.get("published_at_local_unqualified"),
+                        item.get("published_at_parse_status", "unparsed"),
+                        item.get("company_name"), item.get("ex_date"),
+                        item.get("title_parse_status", "unparsed"),
+                        Jsonb(item.get("source_fields", {})), retrieved_at, retrieved_at, payload_hash,
                     ),
                 )
                 result = cursor.fetchone()
@@ -193,14 +260,26 @@ def persist_nse_rss_observations(
                     updated += 1
 
                 candidate = normalise_nse_rss_event(item)
+                candidate.update(
+                    symbol=identity.get("symbol"),
+                    isin=identity.get("isin"),
+                    identity_status=identity["identity_status"],
+                    identity_match_method=identity.get("identity_match_method"),
+                    identity_candidate_count=int(identity.get("identity_candidate_count", 0)),
+                )
+                if candidate["identity_status"] == "resolved_exact_name_series":
+                    resolved_count += 1
+                elif candidate["identity_status"] == "ambiguous_multiple_master_rows":
+                    ambiguous_count += 1
                 cursor.execute(
                     """
                     INSERT INTO nse_corporate_action_event_candidates (
                         observation_id, company_name, ex_date, series, event_type,
                         normalization_status, value, value_unit, ratio_numerator,
                         ratio_denominator, raw_purpose, normalization_rule,
-                        identity_status, normalized_at
-                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                        identity_status, symbol, isin, identity_match_method,
+                        identity_candidate_count, security_master_sha256, normalized_at
+                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                     ON CONFLICT (observation_id) DO UPDATE SET
                         company_name = EXCLUDED.company_name,
                         ex_date = EXCLUDED.ex_date,
@@ -214,6 +293,11 @@ def persist_nse_rss_observations(
                         raw_purpose = EXCLUDED.raw_purpose,
                         normalization_rule = EXCLUDED.normalization_rule,
                         identity_status = EXCLUDED.identity_status,
+                        symbol = EXCLUDED.symbol,
+                        isin = EXCLUDED.isin,
+                        identity_match_method = EXCLUDED.identity_match_method,
+                        identity_candidate_count = EXCLUDED.identity_candidate_count,
+                        security_master_sha256 = EXCLUDED.security_master_sha256,
                         normalized_at = EXCLUDED.normalized_at
                     """,
                     (
@@ -223,7 +307,8 @@ def persist_nse_rss_observations(
                         candidate["value_unit"], candidate["ratio_numerator"],
                         candidate["ratio_denominator"], candidate["raw_purpose"],
                         candidate["normalization_rule"], candidate["identity_status"],
-                        retrieved_at,
+                        candidate["symbol"], candidate["isin"], candidate["identity_match_method"],
+                        candidate["identity_candidate_count"], master_hash, retrieved_at,
                     ),
                 )
                 normalized_count += 1
@@ -234,4 +319,6 @@ def persist_nse_rss_observations(
         "new_observations": inserted,
         "repeat_observations": updated,
         "normalized_candidates": normalized_count,
+        "resolved_identities": resolved_count,
+        "ambiguous_identities": ambiguous_count,
     }
