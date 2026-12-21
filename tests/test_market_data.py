@@ -159,3 +159,50 @@ def test_utc_market_timestamp_is_converted_to_india_exchange_date():
     frame.index = pd.DatetimeIndex(["2026-01-01 18:30:00+00:00", "2026-01-02 18:30:00+00:00"])
     result = normalise_ohlcv(frame)
     assert result.index[0].isoformat() == "2026-01-02T00:00:00+05:30"
+
+
+def test_adjusted_close_series_returns_valid_total_return_prices():
+    from atlas.market_data import adjusted_close_series
+
+    frame = normalise_ohlcv(valid_frame().assign(**{"Adj Close": [99.5, 100.5]}))
+    result = adjusted_close_series(frame)
+    assert result.tolist() == [99.5, 100.5]
+
+
+@pytest.mark.parametrize(
+    "frame, message",
+    [
+        (normalise_ohlcv(valid_frame()), "unavailable"),
+        (
+            normalise_ohlcv(valid_frame().assign(**{"Adj Close": [99.5, None]})),
+            "missing",
+        ),
+        (
+            normalise_ohlcv(valid_frame().assign(**{"Adj Close": [99.5, float("inf")]})),
+            "non-finite",
+        ),
+        (
+            normalise_ohlcv(valid_frame().assign(**{"Adj Close": [99.5, 0.0]})),
+            "non-positive",
+        ),
+    ],
+)
+def test_adjusted_close_series_rejects_unusable_data(frame, message):
+    from atlas.market_data import adjusted_close_series
+
+    with pytest.raises(MarketDataError, match=message):
+        adjusted_close_series(frame)
+
+
+def test_raw_close_remains_available_when_adjusted_close_is_missing():
+    frame = normalise_ohlcv(valid_frame())
+    history = PriceHistory(
+        symbol="INFY.NS",
+        frame=frame,
+        provenance=DataProvenance(
+            provider="test", retrieved_at="2026-12-21T00:00:00+00:00",
+            as_of="2026-01-02T00:00:00", data_status="test",
+            is_exchange_authorised=False,
+        ),
+    )
+    assert latest_raw_close_prices({"INFY": history}) == {"INFY": 103.0}
