@@ -70,7 +70,7 @@ def refresh_nifty500_membership(
     payload = response.content
     if not payload or len(payload) > 2_000_000:
         raise ValueError("NIFTY 500 source returned an empty or oversized payload.")
-    if "text/html" in response.headers.get("Content-Type", "").lower():
+    if "text/html" in response.headers.get("Content-Type", "").lower() or b"<html" in payload[:512].lower():
         raise ValueError("NIFTY 500 source returned HTML instead of CSV.")
     import io
     raw = pd.read_csv(io.BytesIO(payload), dtype="string")
