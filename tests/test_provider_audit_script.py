@@ -5,7 +5,7 @@ from scripts.audit_yahoo_nifty500 import audit_exit_code
 
 def summary(**overrides):
     result = {
-        "snapshot_freshness": "fresh",
+        "snapshot_freshness": "current",
         "resolved_coverage_pct": 98.0,
         "resolved_session_freshness_pct": 95.0,
     }
