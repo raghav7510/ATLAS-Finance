@@ -31,7 +31,7 @@ def main() -> int:
         encoding="utf-8",
     )
     print(json.dumps(report, indent=2, ensure_ascii=False, default=str))
-    return 2 if report["provider_coverage_status"] == "unavailable" else 0
+    return 2 if report["provider_coverage_status"] in {"unavailable", "partial"} else 0
 
 
 if __name__ == "__main__":
