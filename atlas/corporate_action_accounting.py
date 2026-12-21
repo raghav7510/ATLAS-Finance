@@ -46,6 +46,10 @@ def apply_verified_corporate_actions(
     result["cost_basis"] = pd.to_numeric(result["cost_basis"], errors="coerce")
     if result[["isin", "symbol", "acquired_at", "quantity", "cost_basis"]].isna().any().any():
         raise CorporateActionAccountingError("Lots contain missing identity, date, quantity or cost basis.")
+    if not result["isin"].str.fullmatch(r"IN[A-Z0-9]{10}", na=False).all():
+        raise CorporateActionAccountingError("Lots require a valid exact ISIN.")
+    if (~result["quantity"].map(math.isfinite)).any() or (~result["cost_basis"].map(math.isfinite)).any():
+        raise CorporateActionAccountingError("Lot quantities and cost basis must be finite.")
     if (result["quantity"] <= 0).any() or (result["cost_basis"] < 0).any():
         raise CorporateActionAccountingError("Lot quantity must be positive and cost basis non-negative.")
     if result["lot_id"].astype(str).duplicated().any():
@@ -57,11 +61,12 @@ def apply_verified_corporate_actions(
     source["ex_date"] = pd.to_datetime(source["ex_date"], errors="coerce").dt.date
     source["event_type"] = source["event_type"].astype("string").str.strip().str.lower()
     source["value"] = pd.to_numeric(source["value"], errors="coerce")
+    source["value_unit"] = source["value_unit"].astype("string").str.strip().str.upper()
     source["verification_status"] = source["verification_status"].astype("string").str.strip().str.lower()
     source["source_authority"] = source["source_authority"].astype("string").str.strip().str.upper()
     if source["event_id"].astype(str).duplicated().any():
         raise CorporateActionAccountingError("Duplicate event_id values would double-apply an action.")
-    required = ["isin", "ex_date", "event_type", "value", "verification_status", "source_authority"]
+    required = ["event_id", "isin", "ex_date", "event_type", "value", "value_unit", "verification_status", "source_authority"]
     if source[required].isna().any().any():
         raise CorporateActionAccountingError("Corporate-action event contains missing identity or economic terms.")
     if not source["verification_status"].eq("verified").all():
