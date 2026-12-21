@@ -10,7 +10,7 @@
 
 ## Development recovery checkpoint
 
-A point-in-time child branch named `atlas-finance-dev-backup-20261222` was created from the development branch at parent LSN `0/1CB22A0` / parent timestamp `2026-12-21T21:42:59Z`. It has no compute endpoint and is configured to expire on 29 December 2026. This is a short-term development recovery checkpoint, not a long-term backup policy or a completed restore drill.
+A point-in-time child branch named `atlas-finance-dev-backup-20261222` was created from the development branch at parent LSN `0/1CB22A0` / parent timestamp `2026-12-21T21:42:59Z`. A temporary 0.25-CU read-only endpoint was created, used to verify the copied counts (5 migrations, 14 ingestion runs, 3 observations, 3 candidates, 0 reconciliation runs), and deleted after the check. The backup branch now has no compute endpoint and is configured to expire on 29 December 2026. This is a verified short-term development recovery checkpoint, not a long-term backup policy or a full application restore drill.
 
 Neon reported that automatic snapshot scheduling is not enabled for this project. A manual snapshot of the non-root development branch is also not supported by the current project configuration. No production backup schedule exists.
 
