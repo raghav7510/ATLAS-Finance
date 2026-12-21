@@ -2,8 +2,9 @@ name: ATLAS Daily Corporate Action Reconciliation
 
 on:
   schedule:
-    # 16:45 IST after the NSE cash-market session, weekdays.
-    - cron: "15 11 * * 1-5"
+    # 16:45 IST daily. Weekend runs keep the 36-hour reconciliation
+    # freshness gate from falsely failing on Monday after a weekend gap.
+    - cron: "15 11 * * *"
   workflow_dispatch:
     inputs:
       lookback_days:
