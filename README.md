@@ -21,7 +21,7 @@ ATLAS Finance is a Streamlit-based Indian-equity research and portfolio analytic
 - Scheduled NIFTY 500 Yahoo coverage audit with 90% minimum symbol coverage and 85% last-session freshness gates. Yahoo is a diagnostic/third-party source, not an exchange-authorised market-data licence.
 - Scheduled NSE Corporate Actions RSS ingestion, official NSE security-master refresh, identity resolution, durable PostgreSQL persistence and operational health checks.
 - Daily Yahoo/NSE reconciliation with durable evidence, per-symbol provider coverage and failure gates for critical mismatches. A live reconciliation run has not yet been persisted in the development database.
-- Corporate-action accounting adjusts FIFO lots only for exact-ISIN, explicitly normalized official NSE events. Dividend entitlements are shown separately and are not auto-credited to cash, avoiding duplicate recognition against broker statements.
+- Corporate-action accounting applies exact-ISIN, explicitly normalized official NSE events chronologically before post-ex-date FIFO sales, preserving total cost basis while adjusting share quantities. Dividend entitlements are shown separately and are not auto-credited to cash, avoiding duplicate recognition against broker statements.
 
 ## Private workspace activation
 
