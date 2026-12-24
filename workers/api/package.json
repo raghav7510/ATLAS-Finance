@@ -1,0 +1,11 @@
+{
+  "name": "atlas-finance-worker-api",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "check": "wrangler deploy --dry-run"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
