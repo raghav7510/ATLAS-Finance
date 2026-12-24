@@ -8,7 +8,7 @@
 - Portfolio transaction imports are validated by the FIFO ledger before persistence.
 - Re-importing the same file SHA-256 is idempotent.
 - An identical transaction fingerprint in a different file is stored as `potential_duplicate` for review; it is not silently double-counted.
-- Migration `006_private_portfolio_workspaces.sql` creates tenant-scoped accounts, import batches, transactions, broker statement rows, holdings snapshots, saved watchlists, saved scans, alerts and research notes.
+- Migration `006_private_portfolio_workspaces.sql` creates tenant-scoped accounts, import batches, transactions, broker statement rows, holdings snapshots, saved watchlists, saved scans, alerts and research notes. It was applied to the Neon `atlas-finance-dev` branch on 24 December 2026 and its migration ledger and RLS flags were verified.
 - Every private table enables and forces PostgreSQL row-level security using the transaction-local `atlas.user_id` setting.
 
 ## Required deployment configuration
@@ -39,12 +39,12 @@ The application role must not have `BYPASSRLS`. Grant only the required table pr
 
 ## Migration and role release checklist
 
-1. Apply migration 006 to the intended development branch using the reviewed migration process.
-2. Create a dedicated application role with no `BYPASSRLS` privilege.
+1. Migration 006 is applied on the Neon `atlas-finance-dev` branch. Verify the migration ledger before any repeat application.
+2. Create a dedicated application role with no `BYPASSRLS` privilege; do not reuse the database owner or ingestion credential.
 3. Grant the role access only to the private workspace tables and required sequences, plus read-only access to the corporate-action source tables if lot adjustments are enabled.
 4. Configure OIDC redirect URI, client credentials and cookie secret in the deployment secret store.
-5. Set `ATLAS_REQUIRE_AUTH=true` and `ATLAS_APP_DATABASE_URL`.
-6. Test two distinct OIDC users: each must see only their own accounts, transactions, statement rows, holdings snapshots, saved screens, watchlists, alerts and notes.
+5. Set `ATLAS_REQUIRE_AUTH=true` and `ATLAS_APP_DATABASE_URL` only after the restricted role and live OIDC configuration are ready.
+6. Test two distinct OIDC users: each must see only their own accounts, transactions, statement rows, holdings snapshots, saved screens, watchlists, alerts and notes. CI integration tests exist, but a live Neon application-role test is still outstanding.
 7. Test same-file re-import, cross-file duplicate detection, invalid rows and transaction rollback.
 8. Verify database backups, restore drills, audit logging, retention and deletion procedures before production. The current Neon project does not permit automatic snapshot scheduling; see [Operations and Recovery](OPERATIONS_AND_RECOVERY.md).
 
@@ -58,7 +58,7 @@ The application role must not have `BYPASSRLS`. Grant only the required table pr
 
 ## Not yet enabled
 
-Migration 006 has been added to the repository but has not been applied to Neon. The OIDC provider, deployment secrets, app database role, and cross-user isolation tests require deployment-owner configuration and verification. The application remains in development mode unless `ATLAS_REQUIRE_AUTH=true` is set.
+Migration 006 is applied and verified on the Neon development branch only. It has not been applied to production. The OIDC provider, deployment secrets, restricted app database role, and live cross-user isolation tests still require configuration and verification. The application remains in development mode unless `ATLAS_REQUIRE_AUTH=true` is set.
 
 
 ## Authentication dependency and redirect verification
