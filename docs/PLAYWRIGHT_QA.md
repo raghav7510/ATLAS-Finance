@@ -41,7 +41,7 @@ pytest tests/e2e -m e2e --base-url https://atlas-finance-ltxkqwt2fxm2ekusfrbwd9.
 
 ## CI behaviour
 
-The `ATLAS Playwright QA` workflow runs on pushes and pull requests targeting `main`, manually through Actions, and on a weekday schedule. It starts a local Streamlit server, tests it, then tests the public deployment with the same suite.
+The `ATLAS Playwright QA` workflow runs on pushes and pull requests targeting `main`, manually through Actions, and on a weekday schedule. It starts a local Streamlit server and runs the full functional suite against the checked-out commit. The public deployment is tested on main-branch pushes, scheduled runs and manual runs, not on feature-branch pushes or pull requests: a feature branch is not deployed to Community Cloud until it is merged, so comparing a pre-merge branch against the currently deployed main revision would produce a misleading failure.
 
 The deployment URL is public and is not an authentication credential. Do not add passwords, private tokens or broker credentials to this workflow.
 
