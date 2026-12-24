@@ -158,7 +158,7 @@ def test_portfolio_review_accepts_and_parses_holdings_csv(atlas_page, atlas_base
     upload.set_input_files({
         "name": "atlas-qa-holdings.csv",
         "mimeType": "text/csv",
-        "buffer": b"Symbol,Quantity,AverageCost,CurrentPrice\\nRELIANCE,2,100,110\\n",
+        "buffer": b"Symbol,Quantity,AverageCost,CurrentPrice\nRELIANCE,2,100,110\n",
     })
     expect(frame.get_by_text("Columns detected:", exact=False)).to_be_visible(timeout=20_000)
     expect(frame.get_by_text("No portfolio has been analysed", exact=False)).to_be_visible()
