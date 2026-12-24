@@ -80,15 +80,18 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
     if report.when != "call":
         return
 
-    import pytest_html
-
     extras = list(getattr(report, "extras", []))
     page = getattr(item, "_atlas_page", None)
     diagnostics = getattr(item, "_atlas_diagnostics", [])
 
     screenshots = getattr(item, "_atlas_workspace_screenshots", [])
+    needs_html_extras = bool(screenshots or diagnostics or (report.failed and page is not None))
+    pytest_html = None
+    if needs_html_extras:
+        import pytest_html as pytest_html_plugin
+        pytest_html = pytest_html_plugin
     for screenshot in screenshots:
-        if Path(screenshot).exists():
+        if Path(screenshot).exists() and pytest_html is not None:
             extras.append(pytest_html.extras.image(screenshot))
 
     if report.failed and page is not None:
@@ -96,10 +99,9 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
         screenshot.parent.mkdir(parents=True, exist_ok=True)
         try:
             page.screenshot(path=str(screenshot), full_page=True)
-            extras.append(pytest_html.extras.image(str(screenshot)))
+            if pytest_html is not None:\n                extras.append(pytest_html.extras.image(str(screenshot)))
         except Exception as exc:
             diagnostics.append(f"SCREENSHOT FAILED: {exc}")
 
-    if diagnostics:
-        extras.append(pytest_html.extras.text("\\n".join(diagnostics[-100:])))
+    if diagnostics and pytest_html is not None:\n        extras.append(pytest_html.extras.text("\\n".join(diagnostics[-100:])))
     report.extras = extras
