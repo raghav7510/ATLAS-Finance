@@ -26,6 +26,7 @@ RESULT_COLUMNS = [
     "provider_value", "difference", "exchange_source_url",
     "exchange_source_record_id", "exchange_raw_description",
     "provider_symbol", "provider_name", "provider_retrieved_at",
+    "identity_match_method",
 ]
 
 
@@ -119,6 +120,7 @@ def reconcile_corporate_action_events(
     }
 
     exchange_rows: dict[tuple[str, str, str], list[dict]] = {}
+    exchange_symbol_keys: dict[tuple[str, str, str], set[tuple[str, str, str]]] = {}
     for _, row in exchange_events.iterrows():
         isin = _normalise_isin(row["isin"])
         event_type = _normalise_event_type(row["event_type"])
@@ -132,7 +134,13 @@ def reconcile_corporate_action_events(
             "source_url": str(row["source_url"]).strip(),
             "source_record_id": str(row["source_record_id"]).strip(),
             "raw_description": str(row["raw_description"]).strip(),
+            "symbol": str(row.get("symbol", "") or "").strip().upper(),
         })
+        exchange_symbol = str(row.get("symbol", "") or "").strip().upper()
+        if exchange_symbol:
+            exchange_symbol_keys.setdefault(
+                (exchange_symbol, date, event_type), set()
+            ).add(key)
 
     provider_rows: dict[tuple[str, str, str], list[dict]] = {}
     unverified_provider_rows: list[dict] = []
@@ -143,7 +151,22 @@ def reconcile_corporate_action_events(
             continue
         date = _normalise_date(row["date"], "Provider")
         value = _normalise_value(row["value"], "Provider")
-        if symbol not in mapping:
+        mapped_key = (mapping[symbol], date, event_type) if symbol in mapping else None
+        symbol_date_keys = exchange_symbol_keys.get((symbol, date, event_type), set())
+        if mapped_key in exchange_rows:
+            key = mapped_key
+            identity_match_method = "exact_isin_date_event_type"
+        elif len(symbol_date_keys) == 1:
+            # A current security-master ISIN can differ from the ISIN recorded
+            # for a historical event after a corporate-action-driven ISIN change.
+            # Bridge only when the exchange itself supplies one exact symbol/date/type
+            # candidate; never use fuzzy company-name matching.
+            key = next(iter(symbol_date_keys))
+            identity_match_method = "exact_exchange_symbol_date_event_type_bridge"
+        elif mapped_key is not None:
+            key = mapped_key
+            identity_match_method = "current_security_master_symbol_mapping"
+        else:
             unverified_provider_rows.append({
                 "isin": None, "ex_date": date, "event_type": event_type,
                 "status": "unverified_identity", "exchange_value": None,
@@ -152,14 +175,15 @@ def reconcile_corporate_action_events(
                 "exchange_raw_description": None, "provider_symbol": symbol,
                 "provider_name": str(row["provider"]).strip(),
                 "provider_retrieved_at": str(row["retrieved_at"]).strip(),
+                "identity_match_method": "unverified_no_symbol_mapping",
             })
             continue
-        key = (mapping[symbol], date, event_type)
         provider_rows.setdefault(key, []).append({
             "value": value,
             "symbol": symbol,
             "provider": str(row["provider"]).strip(),
             "retrieved_at": str(row["retrieved_at"]).strip(),
+            "identity_match_method": identity_match_method,
         })
 
     results: list[dict] = []
@@ -199,6 +223,9 @@ def reconcile_corporate_action_events(
             "provider_symbol": provider["symbol"] if provider else None,
             "provider_name": provider["provider"] if provider else None,
             "provider_retrieved_at": provider["retrieved_at"] if provider else None,
+            "identity_match_method": (
+                provider["identity_match_method"] if provider else None
+            ),
         })
 
     results.extend(unverified_provider_rows)
