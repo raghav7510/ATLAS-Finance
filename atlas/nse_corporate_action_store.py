@@ -6,6 +6,8 @@ from hashlib import sha256
 import os
 from typing import Any
 
+import pandas as pd
+
 from atlas.nse_corporate_action_normalizer import normalise_nse_rss_event
 from atlas.nse_security_identity import resolve_nse_rss_identity
 
@@ -27,6 +29,103 @@ def _observation_id(item: dict[str, Any], source_url: str) -> str:
          item.get("link", ""), item.get("pub_date_raw", "")]
     )
     return sha256(identity.encode("utf-8")).hexdigest()
+
+
+def _backfill_pending_identities(cursor) -> dict[str, int]:
+    """Resolve legacy pending observations against the latest master snapshot
+    that existed at or before each observation's first-seen timestamp.
+
+    This preserves historical ISIN identity across later corporate-action-driven
+    ISIN changes. It never uses a newer snapshot to rewrite an older event.
+    """
+    cursor.execute(
+        """
+        SELECT
+            candidate.observation_id,
+            observation.company_name,
+            observation.source_fields,
+            observation.first_seen_at,
+            (
+                SELECT snapshot.payload_sha256
+                FROM nse_security_master_snapshots AS snapshot
+                WHERE snapshot.retrieved_at <= observation.first_seen_at
+                ORDER BY snapshot.retrieved_at DESC
+                LIMIT 1
+            ) AS historical_master_sha256
+        FROM nse_corporate_action_event_candidates AS candidate
+        JOIN nse_corporate_action_observations AS observation
+          ON observation.observation_id = candidate.observation_id
+        WHERE candidate.identity_status = 'pending_exact_security_identity'
+          AND candidate.security_master_sha256 IS NULL
+        ORDER BY observation.first_seen_at, candidate.observation_id
+        """
+    )
+    pending = cursor.fetchall()
+    grouped: dict[str, list[tuple]] = {}
+    for row in pending:
+        master_hash = row[4]
+        if master_hash:
+            grouped.setdefault(str(master_hash), []).append(row)
+
+    counts = {"backfilled_resolved_identities": 0, "backfilled_ambiguous_identities": 0,
+              "backfilled_unresolved_identities": 0, "backfill_without_historical_master": 0}
+    for master_hash, rows in grouped.items():
+        cursor.execute(
+            """
+            SELECT company_name, symbol, series, isin
+            FROM nse_security_master_instruments
+            WHERE payload_sha256 = %s
+            ORDER BY symbol, series
+            """,
+            (master_hash,),
+        )
+        master_rows = cursor.fetchall()
+        master = pd.DataFrame(
+            master_rows, columns=["company_name", "symbol", "series", "isin"]
+        )
+        for observation_id, company_name, source_fields, _first_seen_at, _hash in rows:
+            observation = {
+                "company_name": company_name,
+                "source_fields": source_fields or {},
+            }
+            identity = resolve_nse_rss_identity([observation], master)[0]
+            cursor.execute(
+                """
+                UPDATE nse_corporate_action_event_candidates
+                SET symbol = %s,
+                    isin = %s,
+                    identity_status = %s,
+                    identity_match_method = %s,
+                    identity_candidate_count = %s,
+                    security_master_sha256 = %s,
+                    normalized_at = NOW()
+                WHERE observation_id = %s
+                  AND identity_status = 'pending_exact_security_identity'
+                  AND security_master_sha256 IS NULL
+                """,
+                (
+                    identity.get("symbol"),
+                    identity.get("isin"),
+                    identity["identity_status"],
+                    identity.get("identity_match_method"),
+                    int(identity.get("identity_candidate_count", 0)),
+                    master_hash,
+                    observation_id,
+                ),
+            )
+            if cursor.rowcount:
+                status = identity["identity_status"]
+                if status in {"resolved_exact_name_series", "resolved_exact_name_unique_master"}:
+                    counts["backfilled_resolved_identities"] += 1
+                elif status == "ambiguous_multiple_master_rows":
+                    counts["backfilled_ambiguous_identities"] += 1
+                else:
+                    counts["backfilled_unresolved_identities"] += 1
+
+    counts["backfill_without_historical_master"] = len(pending) - sum(
+        len(rows) for rows in grouped.values()
+    )
+    return counts
 
 
 def persist_nse_rss_observations(
@@ -266,8 +365,11 @@ def persist_nse_rss_observations(
                 )
                 normalized_count += 1
 
+            backfill_counts = _backfill_pending_identities(cursor)
+
     return {
         "run_id": run_id,
+        **backfill_counts,
         "feed_items": len(parsed["items"]),
         "new_observations": inserted,
         "repeat_observations": updated,
