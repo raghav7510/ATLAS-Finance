@@ -7,18 +7,9 @@ from pathlib import Path
 import pytest
 
 
-def pytest_addoption(parser: pytest.Parser) -> None:
-    parser.addoption(
-        "--base-url",
-        action="store",
-        default=os.getenv("ATLAS_BASE_URL", "http://127.0.0.1:8501"),
-        help="ATLAS Streamlit base URL to test.",
-    )
-
-
 @pytest.fixture
 def atlas_base_url(request: pytest.FixtureRequest) -> str:
-    return str(request.config.getoption("--base-url")).rstrip("/")
+    return str(request.config.getoption("base_url")).rstrip("/")
 
 
 @pytest.fixture
