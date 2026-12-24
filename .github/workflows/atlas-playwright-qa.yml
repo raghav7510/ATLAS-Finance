@@ -1,0 +1,82 @@
+name: ATLAS Playwright QA
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "30 3 * * 1-6"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-playwright-qa-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser-qa:
+    name: Local and deployed browser QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      ATLAS_DEPLOYED_URL: https://atlas-finance-ltxkqwt2fxm2ekusfrbwd9.streamlit.app/
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install application and browser QA dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-qa.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Start local Streamlit application
+        run: |
+          mkdir -p test-results
+          nohup streamlit run app.py --server.headless true --server.port 8501 --browser.gatherUsageStats false > test-results/local-streamlit.log 2>&1 &
+          echo $! > test-results/local-streamlit.pid
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8501/_stcore/health >/dev/null; then
+              echo "Local Streamlit health endpoint is ready."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Local Streamlit failed to become healthy."
+          cat test-results/local-streamlit.log
+          exit 1
+
+      - name: Test local application
+        run: |
+          pytest tests/e2e -m e2e             --base-url http://127.0.0.1:8501             --html=test-results/local-report.html             --self-contained-html             --junitxml=test-results/local-junit.xml
+
+      - name: Test deployed Streamlit application
+        run: |
+          pytest tests/e2e -m e2e             --base-url "$ATLAS_DEPLOYED_URL"             --html=test-results/deployed-report.html             --self-contained-html             --junitxml=test-results/deployed-junit.xml
+
+      - name: Stop local Streamlit application
+        if: always()
+        run: |
+          if [ -f test-results/local-streamlit.pid ]; then
+            kill "$(cat test-results/local-streamlit.pid)" || true
+          fi
+
+      - name: Upload screenshots, traces, videos, logs and HTML reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-playwright-qa-${{ github.run_number }}
+          path: |
+            test-results/
+          if-no-files-found: warn
+          retention-days: 14
