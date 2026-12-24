@@ -106,5 +106,5 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
             diagnostics.append(f"SCREENSHOT FAILED: {exc}")
 
     if diagnostics and pytest_html is not None:
-        extras.append(pytest_html.extras.text("\\n".join(diagnostics[-100:])))
+        extras.append(pytest_html.extras.text("\n".join(diagnostics[-100:])))
     report.extras = extras
