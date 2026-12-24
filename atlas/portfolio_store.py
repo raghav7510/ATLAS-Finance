@@ -115,22 +115,6 @@ def persist_ledger_import(
                 (subject, account, broker),
             )
             account_id = cursor.fetchone()[0]
-            cursor.execute(
-                """
-                SELECT batch_id, import_status, row_count, accepted_count, review_count, rejected_count
-                FROM atlas_portfolio_import_batches
-                WHERE user_id = %s AND file_sha256 = %s
-                """,
-                (subject, digest),
-            )
-            existing = cursor.fetchone()
-            if existing:
-                return {
-                    "status": "already_imported", "batch_id": str(existing[0]),
-                    "import_status": existing[1], "row_count": existing[2],
-                    "accepted_count": existing[3], "review_count": existing[4],
-                    "rejected_count": existing[5],
-                }
             statement_date = clean["date"].max().date()
             cursor.execute(
                 """
@@ -138,11 +122,34 @@ def persist_ledger_import(
                     user_id, account_id, broker_name, file_sha256, statement_date,
                     row_count, import_status
                 ) VALUES (%s, %s, %s, %s, %s, %s, 'accepted')
+                ON CONFLICT (user_id, file_sha256) DO NOTHING
                 RETURNING batch_id
                 """,
                 (subject, account_id, broker, digest, statement_date, len(clean)),
             )
-            batch_id = cursor.fetchone()[0]
+            inserted = cursor.fetchone()
+            if inserted is None:
+                # The unique constraint serializes concurrent imports of the same
+                # statement. Under READ COMMITTED, this follow-up query sees the
+                # committed winner after ON CONFLICT has waited for it.
+                cursor.execute(
+                    """
+                    SELECT batch_id, import_status, row_count, accepted_count, review_count, rejected_count
+                    FROM atlas_portfolio_import_batches
+                    WHERE user_id = %s AND file_sha256 = %s
+                    """,
+                    (subject, digest),
+                )
+                existing = cursor.fetchone()
+                if existing is None:
+                    raise PortfolioStoreError("Concurrent statement import conflicted but no committed batch was found.")
+                return {
+                    "status": "already_imported", "batch_id": str(existing[0]),
+                    "import_status": existing[1], "row_count": existing[2],
+                    "accepted_count": existing[3], "review_count": existing[4],
+                    "rejected_count": existing[5],
+                }
+            batch_id = inserted[0]
             seen_in_file: dict[str, str] = {}
             for row in clean.to_dict("records"):
                 fingerprint = transaction_fingerprint(row)
