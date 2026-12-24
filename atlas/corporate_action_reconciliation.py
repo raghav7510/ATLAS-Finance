@@ -129,14 +129,15 @@ def reconcile_corporate_action_events(
         date = _normalise_date(row["ex_date"], "Exchange")
         value = _normalise_value(row["value"], "Exchange")
         key = (isin, date, event_type)
+        raw_symbol = row.get("symbol", "")
+        exchange_symbol = "" if pd.isna(raw_symbol) else str(raw_symbol).strip().upper()
         exchange_rows.setdefault(key, []).append({
             "value": value,
             "source_url": str(row["source_url"]).strip(),
             "source_record_id": str(row["source_record_id"]).strip(),
             "raw_description": str(row["raw_description"]).strip(),
-            "symbol": str(row.get("symbol", "") or "").strip().upper(),
+            "symbol": exchange_symbol,
         })
-        exchange_symbol = str(row.get("symbol", "") or "").strip().upper()
         if exchange_symbol:
             exchange_symbol_keys.setdefault(
                 (exchange_symbol, date, event_type), set()
