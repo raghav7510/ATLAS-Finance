@@ -67,7 +67,7 @@ jobs:
           --junitxml=test-results/local-junit.xml
 
       - name: Test deployed Streamlit application
-        if: always() && steps.install-qa.outcome == 'success'
+        if: always() && steps.install-qa.outcome == 'success' && (github.ref == 'refs/heads/main' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: >-
           pytest tests/e2e -m e2e
           --base-url "$ATLAS_DEPLOYED_URL"
