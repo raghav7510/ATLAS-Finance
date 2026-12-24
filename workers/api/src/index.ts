@@ -24,8 +24,8 @@ export default {
       return new Response(JSON.stringify(body), { status, headers: responseHeaders });
     };
 
-    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     if (origin && !corsOrigin) return respond({ error: 'origin_not_allowed', request_id: requestId }, 403);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     if (request.method !== 'GET') return respond({ error: 'method_not_allowed', request_id: requestId }, 405);
 
     const url = new URL(request.url);
