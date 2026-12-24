@@ -3,6 +3,7 @@
 ## Current implementation
 
 - Streamlit OIDC login is used as the identity boundary when `ATLAS_REQUIRE_AUTH=true`.
+- `Authlib>=1.3.2,<2` is installed explicitly because Streamlit's `st.login()` authentication flow requires Authlib.
 - The application derives the tenant key from the authenticated OIDC `sub`; it never accepts a user id from a form.
 - Portfolio transaction imports are validated by the FIFO ledger before persistence.
 - Re-importing the same file SHA-256 is idempotent.
@@ -58,3 +59,14 @@ The application role must not have `BYPASSRLS`. Grant only the required table pr
 ## Not yet enabled
 
 Migration 006 has been added to the repository but has not been applied to Neon. The OIDC provider, deployment secrets, app database role, and cross-user isolation tests require deployment-owner configuration and verification. The application remains in development mode unless `ATLAS_REQUIRE_AUTH=true` is set.
+
+
+## Authentication dependency and redirect verification
+
+- The deployed application must use an OIDC provider supported by Streamlit, such as Google Identity, Microsoft Entra ID, Okta or Auth0. Generic OAuth-only configuration is not sufficient.
+- The `redirect_uri` must exactly match the deployed application origin plus `/oauth2callback`, and the same URI must be registered at the identity provider.
+- The `cookie_secret` must be a strong randomly generated secret. Never use a sample value or commit the secret.
+- Streamlit Community Cloud secrets belong in the app's private Secrets settings, not in GitHub source or the public repository. The OIDC client secret, cookie secret and database role password must never be pasted into chat or issue comments.
+- The current CI tests the authentication helper's fail-closed behavior, but it does not perform a live OIDC redirect or cross-user deployed test. Those remain mandatory before enabling `ATLAS_REQUIRE_AUTH=true` in the public app.
+
+Official Streamlit references: [st.login API](https://docs.streamlit.io/develop/api-reference/user/st.login), [OIDC authentication guide](https://docs.streamlit.io/develop/concepts/connections/authentication), and [Community Cloud secrets management](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/secrets-management).
