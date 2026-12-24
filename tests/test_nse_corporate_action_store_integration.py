@@ -249,6 +249,77 @@ def test_repeated_identical_event_with_changed_publication_time_is_deduplicated(
     assert events.iloc[0]["value"] == 5
 
 
+def test_pending_identity_backfill_uses_master_snapshot_at_observation_time(database_url):
+    parsed, raw, http, master, master_meta = sample_inputs()
+    parsed["items"][0]["guid"] = ""
+    master_meta["retrieved_at"] = "2026-12-21T10:00:00+05:30"
+    first_master_hash = master_meta["payload_sha256"]
+    first = persist_nse_rss_observations(
+        parsed, raw, http, security_master=master,
+        security_master_metadata=master_meta,
+        security_master_raw_payload=b"stable-master-snapshot",
+        database_url=database_url,
+    )
+    assert first["new_observations"] == 1
+
+    import psycopg
+    with psycopg.connect(database_url) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE nse_corporate_action_event_candidates
+                SET symbol=NULL, isin=NULL,
+                    identity_status='pending_exact_security_identity',
+                    identity_match_method=NULL,
+                    security_master_sha256=NULL
+                """
+            )
+
+    revised = dict(parsed)
+    revised["retrieved_at"] = "2026-12-24T10:00:00+05:30"
+    revised_item = dict(parsed["items"][0])
+    revised_item["pub_date_raw"] = "Thu, 24 Dec 2026 10:00:00 +0530"
+    revised_item["published_at_utc"] = "2026-12-24T04:30:00+00:00"
+    revised["items"] = [revised_item]
+    revised_raw = b"<rss>revised</rss>"
+    revised["payload_sha256"] = sha256(revised_raw).hexdigest()
+    revised["payload_bytes"] = len(revised_raw)
+
+    current_master = master.copy()
+    current_master.loc[0, "isin"] = "INE000A01029"
+    current_master_raw = b"new-current-master-snapshot"
+    current_master_meta = {
+        "source_url": "https://nse.example/master.csv",
+        "retrieved_at": revised["retrieved_at"],
+        "payload_sha256": sha256(current_master_raw).hexdigest(),
+        "payload_bytes": len(current_master_raw),
+        "row_count": 1,
+    }
+    second = persist_nse_rss_observations(
+        revised, revised_raw, http, security_master=current_master,
+        security_master_metadata=current_master_meta,
+        security_master_raw_payload=current_master_raw,
+        database_url=database_url,
+    )
+
+    assert second["backfilled_resolved_identities"] == 1
+    with psycopg.connect(database_url) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT c.isin, c.security_master_sha256, c.identity_status
+                FROM nse_corporate_action_event_candidates c
+                JOIN nse_corporate_action_observations o USING (observation_id)
+                WHERE o.pub_date_raw = %s
+                """,
+                (parsed["items"][0]["pub_date_raw"],),
+            )
+            historical = cursor.fetchone()
+    assert historical == (
+        "INE000A01011", first_master_hash, "resolved_exact_name_series"
+    )
+
+
 def test_persisted_exchange_event_reconciles_to_provider_event(database_url):
     parsed, raw, http, master, master_meta = sample_inputs()
     persist_nse_rss_observations(
