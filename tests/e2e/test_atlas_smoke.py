@@ -31,19 +31,39 @@ def test_deployed_or_local_atlas_workspaces(atlas_page, atlas_base_url, request)
     assert response is not None, "Navigation did not produce an HTTP response."
     assert response.status < 500, f"ATLAS returned HTTP {response.status} at initial load."
 
-    expect(page.get_by_role("button", name="Home", exact=True)).to_be_visible(timeout=90_000)
-    expect(page.get_by_text("ATLAS", exact=False).first).to_be_visible()
+    # Streamlit Community Cloud can wrap the application in an iframe.
+    # Select the frame that actually contains the Streamlit app instead of
+    # assuming the outer hosting document owns the application DOM.
+    page.wait_for_timeout(3_000)
+    app_frame = None
+    frame_diagnostics = []
+    for frame in page.frames:
+        try:
+            has_app_root = frame.locator('[data-testid="stAppViewContainer"]').count() > 0
+            has_home = frame.get_by_role("button", name="Home", exact=True).count() > 0
+            body_preview = frame.locator("body").inner_text(timeout=2_000)[:500]
+            frame_diagnostics.append(f"{frame.url}: app_root={has_app_root}, home={has_home}, body={body_preview!r}")
+            if has_app_root or has_home:
+                app_frame = frame
+                break
+        except Exception as exc:
+            frame_diagnostics.append(f"{frame.url}: {type(exc).__name__}: {exc}")
+    if app_frame is None:
+        raise AssertionError("Streamlit application DOM was not found in any browser frame. " + " | ".join(frame_diagnostics))
+
+    expect(app_frame.get_by_role("button", name="Home", exact=True)).to_be_visible(timeout=30_000)
+    expect(app_frame.get_by_text("ATLAS", exact=False).first).to_be_visible()
 
     failures: list[str] = []
     for workspace, expected_heading in WORKSPACES.items():
         try:
-            nav = page.get_by_role("button", name=workspace, exact=True)
+            nav = app_frame.get_by_role("button", name=workspace, exact=True)
             expect(nav).to_be_visible(timeout=15_000)
             nav.click()
             page.wait_for_timeout(900)
 
             # Streamlit's exception panel is a deterministic application failure.
-            exception_panel = page.locator(
+            exception_panel = app_frame.locator(
                 '[data-testid="stException"], .stException, [data-testid="stAlert"][kind="error"]'
             )
             if exception_panel.count():
@@ -55,7 +75,7 @@ def test_deployed_or_local_atlas_workspaces(atlas_page, atlas_base_url, request)
                 if visible_errors:
                     failures.append(f"{workspace}: {' | '.join(visible_errors)[:1200]}")
 
-            body = page.locator("body").inner_text()
+            body = app_frame.locator("body").inner_text()
             if expected_heading.lower() not in body.lower():
                 failures.append(
                     f"{workspace}: expected workspace heading not found: {expected_heading!r}"
