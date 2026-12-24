@@ -8,16 +8,16 @@ from playwright.sync_api import expect
 
 pytestmark = pytest.mark.e2e
 
-WORKSPACES = [
-    "Home",
-    "Stock Intelligence",
-    "Fundamental Intelligence",
-    "Fundamental Screener",
-    "Market Scanners",
-    "Portfolio Review",
-    "Services",
-    "About",
-]
+WORKSPACES = {
+    "Home": "See the whole market.",
+    "Stock Intelligence": "Study the price.",
+    "Fundamental Intelligence": "Understand the business.",
+    "Fundamental Screener": "Find financial patterns.",
+    "Market Scanners": "Find the setup.",
+    "Portfolio Review": "Your holdings.",
+    "Services": "A connected research",
+    "About": "Built for research, not",
+}
 
 
 def test_deployed_or_local_atlas_workspaces(atlas_page, atlas_base_url, request):
@@ -34,7 +34,7 @@ def test_deployed_or_local_atlas_workspaces(atlas_page, atlas_base_url, request)
     expect(page.get_by_text("ATLAS", exact=False).first).to_be_visible()
 
     failures: list[str] = []
-    for workspace in WORKSPACES:
+    for workspace, expected_heading in WORKSPACES.items():
         try:
             nav = page.get_by_role("button", name=workspace, exact=True)
             expect(nav).to_be_visible(timeout=15_000)
@@ -55,6 +55,10 @@ def test_deployed_or_local_atlas_workspaces(atlas_page, atlas_base_url, request)
                     failures.append(f"{workspace}: {' | '.join(visible_errors)[:1200]}")
 
             body = page.locator("body").inner_text()
+            if expected_heading.lower() not in body.lower():
+                failures.append(
+                    f"{workspace}: expected workspace heading not found: {expected_heading!r}"
+                )
             if "Traceback (most recent call last)" in body:
                 failures.append(f"{workspace}: traceback text found in page body.")
 
