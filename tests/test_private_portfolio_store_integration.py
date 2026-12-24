@@ -221,3 +221,70 @@ def test_user_workspace_deletion_removes_only_the_authenticated_tenant():
     assert list_research_notes(user_id=user_id, database_url=app_dsn).empty
     assert list_holdings_snapshots(user_id=user_id, database_url=app_dsn).empty
     assert list_portfolio_accounts(user_id=user_id, database_url=app_dsn).empty
+
+
+@pytest.mark.skipif(
+    not os.getenv("ATLAS_TEST_DATABASE_URL"),
+    reason="Set ATLAS_TEST_DATABASE_URL to run PostgreSQL private workspace tests.",
+)
+def test_concurrent_replay_of_same_broker_statement_creates_one_batch():
+    from concurrent.futures import ThreadPoolExecutor
+    import hashlib
+    import pandas as pd
+    import psycopg
+
+    from atlas.portfolio_store import persist_ledger_import
+
+    dsn = os.environ["ATLAS_TEST_DATABASE_URL"]
+    app_dsn = _application_test_dsn(dsn)
+    digest = hashlib.sha256(b"concurrent-broker-statement").hexdigest()
+    frame = pd.DataFrame([{
+        "date": "2026-12-24", "action": "BUY", "symbol": "INFY",
+        "quantity": 3, "price": 1500, "fees": 1, "taxes": 0, "amount": None,
+    }])
+
+    def import_statement():
+        return persist_ledger_import(
+            frame, user_id="concurrent-import-user", account_name="Primary",
+            broker_name="Broker A", file_sha256=digest, database_url=app_dsn,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: import_statement(), range(2)))
+
+    assert sorted(result["status"] for result in results) == [
+        "already_imported", "imported",
+    ]
+    assert results[0]["batch_id"] == results[1]["batch_id"]
+
+    with psycopg.connect(app_dsn) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT set_config('atlas.user_id', %s, true)",
+                ("concurrent-import-user",),
+            )
+            cursor.execute(
+                "SELECT COUNT(*) FROM atlas_portfolio_import_batches WHERE file_sha256=%s",
+                (digest,),
+            )
+            assert cursor.fetchone()[0] == 1
+            cursor.execute(
+                """
+                SELECT COUNT(*)
+                FROM atlas_portfolio_transactions
+                WHERE transaction_fingerprint = %s
+                """,
+                (results[0]["batch_id"],),
+            )
+            # The batch must contain exactly one statement row and one accepted
+            # transaction; verify by joining on its returned batch identifier.
+            cursor.execute(
+                "SELECT COUNT(*) FROM atlas_portfolio_transactions WHERE batch_id=%s",
+                (results[0]["batch_id"],),
+            )
+            assert cursor.fetchone()[0] == 1
+            cursor.execute(
+                "SELECT COUNT(*) FROM atlas_portfolio_statement_rows WHERE batch_id=%s",
+                (results[0]["batch_id"],),
+            )
+            assert cursor.fetchone()[0] == 1
