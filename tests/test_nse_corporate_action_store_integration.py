@@ -223,6 +223,7 @@ def test_repeated_identical_event_with_changed_publication_time_is_deduplicated(
     revised = dict(parsed)
     revised["retrieved_at"] = "2026-12-23T10:00:00+05:30"
     revised_item = dict(parsed["items"][0])
+    revised_item["guid"] = ""  # NSE RSS items currently omit GUIDs; identity uses the source fields.
     revised_item["pub_date_raw"] = "Tue, 22 Dec 2026 10:00:00 +0530"
     revised_item["published_at_utc"] = "2026-12-22T04:30:00+00:00"
     revised["items"] = [revised_item]
