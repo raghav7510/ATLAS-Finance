@@ -44,7 +44,14 @@ def load_persisted_nse_corporate_action_events(
         raise RuntimeError("Install psycopg[binary]>=3.2,<4 to load corporate actions.") from exc
 
     query = """
-        SELECT
+        SELECT DISTINCT ON (
+            candidate.isin,
+            candidate.ex_date,
+            candidate.event_type,
+            candidate.value_unit,
+            candidate.value,
+            candidate.raw_purpose
+        )
             candidate.isin,
             candidate.symbol,
             candidate.ex_date,
@@ -66,7 +73,15 @@ def load_persisted_nse_corporate_action_events(
           AND candidate.value IS NOT NULL
           AND (%s::date IS NULL OR candidate.ex_date >= %s::date)
           AND (%s::date IS NULL OR candidate.ex_date <= %s::date)
-        ORDER BY candidate.ex_date, candidate.isin, candidate.event_type
+        ORDER BY
+            candidate.isin,
+            candidate.ex_date,
+            candidate.event_type,
+            candidate.value_unit,
+            candidate.value,
+            candidate.raw_purpose,
+            observation.last_seen_at DESC,
+            candidate.observation_id DESC
     """
     with psycopg.connect(_dsn(database_url), connect_timeout=15) as connection:
         with connection.cursor() as cursor:
