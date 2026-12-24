@@ -142,8 +142,8 @@ def test_stock_intelligence_controls_are_operable(atlas_page, atlas_base_url):
 def test_fundamental_screener_controls_are_operable(atlas_page, atlas_base_url):
     """Check screener selection limits and safe initial disabled state."""
     frame = _open_workspace(atlas_page, atlas_base_url, "Fundamental Screener")
-    companies = frame.get_by_label("Companies to evaluate (maximum 25)")
-    frequency = frame.get_by_label("Reporting frequency")
+    companies = frame.get_by_role("combobox", name="Companies to evaluate (maximum 25)")
+    frequency = frame.get_by_role("combobox", name="Reporting frequency")
     run_scan = frame.get_by_role("button", name="Run fundamental scan")
     expect(companies).to_be_visible()
     expect(frequency).to_be_visible()
