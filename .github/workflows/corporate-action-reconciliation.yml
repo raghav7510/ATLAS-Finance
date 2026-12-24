@@ -1,6 +1,9 @@
 name: ATLAS Daily Corporate Action Reconciliation
 
 on:
+  push:
+    branches:
+      - feat/corporate-actions-pipeline-release
   schedule:
     # 16:45 IST daily. Weekend runs keep the 36-hour reconciliation
     # freshness gate from falsely failing on Monday after a weekend gap.
