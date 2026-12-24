@@ -54,9 +54,7 @@ def atlas_page(browser, request: pytest.FixtureRequest) -> Page:
     )
     page.on(
         "response",
-        lambda response: diagnostics.append(
-            f"HTTP {response.status}: {response.url}"
-        )
+        lambda response: diagnostics.append(f"HTTP {response.status}: {response.url}")
         if response.status >= 500
         else None,
     )
@@ -74,55 +72,35 @@ def atlas_page(browser, request: pytest.FixtureRequest) -> Page:
         context.close()
 
 
-def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
-    """Attach a failure screenshot and browser diagnostics to pytest-html."""
-    if call.when != "call":
-        return
-    report = getattr(item, "rep_call", None)
-    if report is None:
-        return
-
-    extras = list(getattr(report, "extras", []))
-    page = getattr(item, "_atlas_page", None)
-    diagnostics = getattr(item, "_atlas_diagnostics", [])
-    if report.failed and page is not None:
-        screenshot = Path("test-results") / f"{item.name}-failure.png"
-        screenshot.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            page.screenshot(path=str(screenshot), full_page=True)
-            import pytest_html
-
-            extras.append(pytest_html.extras.image(str(screenshot)))
-        except Exception as exc:  # diagnostics must never mask the original failure
-            diagnostics.append(f"SCREENSHOT FAILED: {exc}")
-    if diagnostics:
-        import pytest_html
-
-        extras.append(pytest_html.extras.text("\n".join(diagnostics[-100:])))
-    report.extras = extras
-
-
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
+    """Attach screenshots and browser diagnostics to pytest-html."""
     outcome = yield
     report = outcome.get_result()
     setattr(item, f"rep_{report.when}", report)
     if report.when != "call":
         return
 
+    import pytest_html
+
     extras = list(getattr(report, "extras", []))
     page = getattr(item, "_atlas_page", None)
     diagnostics = getattr(item, "_atlas_diagnostics", [])
+
+    screenshots = getattr(item, "_atlas_workspace_screenshots", [])
+    for screenshot in screenshots:
+        if Path(screenshot).exists():
+            extras.append(pytest_html.extras.image(screenshot))
+
     if report.failed and page is not None:
         screenshot = Path("test-results") / f"{item.name}-failure.png"
         screenshot.parent.mkdir(parents=True, exist_ok=True)
         try:
             page.screenshot(path=str(screenshot), full_page=True)
-            import pytest_html
             extras.append(pytest_html.extras.image(str(screenshot)))
         except Exception as exc:
             diagnostics.append(f"SCREENSHOT FAILED: {exc}")
+
     if diagnostics:
-        import pytest_html
-        extras.append(pytest_html.extras.text("\n".join(diagnostics[-100:])))
+        extras.append(pytest_html.extras.text("\\n".join(diagnostics[-100:])))
     report.extras = extras
