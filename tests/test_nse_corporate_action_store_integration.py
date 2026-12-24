@@ -207,7 +207,7 @@ def test_new_poll_updates_existing_observation_without_duplicate_event(database_
             retrieved_at, last_seen_at = cursor.fetchone()
             assert retrieved_at.isoformat() == "2026-12-22T04:30:00+00:00"
             assert last_seen_at.isoformat() == "2026-12-22T04:35:00+00:00"
-    health = get_nse_corporate_action_health(database_url)
+    health = get_nse_corporate_action_health(database_url, now=last_seen_at)
     assert health["latest_master_at"] == last_seen_at
     assert health["master_age_minutes"] == 0.0
 
