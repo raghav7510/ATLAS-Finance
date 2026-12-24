@@ -1,9 +1,6 @@
 name: Automated NSE Corporate Actions Ingestion
 
 on:
-  push:
-    branches:
-      - feat/corporate-actions-pipeline-release
   schedule:
     # 09:00–09:25 IST (03:30–03:55 UTC), weekdays.
     - cron: "30,35,40,45,50,55 3 * * 1-5"
