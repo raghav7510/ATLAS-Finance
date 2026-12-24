@@ -28,4 +28,5 @@ jobs:
       - run: npm install --package-lock-only
       - run: npm ci
       - run: npx tsc --noEmit
+      - run: npm test
       - run: npx wrangler deploy --dry-run
