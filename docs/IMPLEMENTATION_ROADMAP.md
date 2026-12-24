@@ -563,3 +563,43 @@ A first scheduled reconciliation was triggered from the development pipeline bra
 The PR #24 integration suite initially exposed a non-deterministic freshness test: a fixture timestamp from 22 December was compared with the actual 24 December wall clock while asserting zero age. The health function now accepts an optional reference time and the integration test injects the fixture timestamp. The full ATLAS CI run for this change passed, including PostgreSQL migration/persistence integration and Streamlit startup.
 
 The next infrastructure gates remain: complete live reconciliation and inspect its exceptions; apply migration 006 to the development branch only after review; verify full 500-member coverage and source freshness; then validate corporate-action accounting. No production readiness claim is made.
+
+
+## Superseding implementation status — 24 December 2026 (latest evidence)
+
+This section supersedes any earlier statements in this document that conflict with the dated results below. Historical notes above are retained as a development record, not as the current system state.
+
+### Verified CI and browser QA
+
+- PR #27 head `594217c26300192ec278f2a75048824d81e63c1b`: ATLAS CI run #500 passed; Playwright QA run #21 passed. The earlier QA run #20 also passed local Streamlit browser tests and uploaded a 21.8 MB evidence artifact.
+- Feature-branch browser QA covers the local application. The deployed Community Cloud test is intentionally skipped for feature-branch pushes and pull requests because the feature branch is not yet deployed. A main-branch, scheduled or manual workflow run is still required to verify the deployed revision.
+- The browser suite is a smoke/interaction suite, not proof of financial calculation correctness, market-data accuracy, persistence, authentication or corporate-action accounting.
+- Failure issue #30 was closed after the feature-branch selector and workflow-scope fixes. This closes that QA incident only.
+
+### Verified provider and reconciliation runs
+
+- Yahoo NIFTY 500 audit run [51604807982](https://github.com/raghav7510/ATLAS-Finance/actions/runs/51604807982) passed for the 21 December 2026 universe snapshot: 500 instruments evaluated, 500 resolved after two direct-ticker fallbacks, 498/500 session-fresh observations (99.6%). This is a single run and does not establish an SLA or redistribution rights.
+- Yahoo/NSE reconciliation run [51604807862](https://github.com/raghav7510/ATLAS-Finance/actions/runs/51604807862) completed and persisted evidence to the development database. The report compared 3 normalized NSE events with 8 Yahoo observations: 2 matched, 6 provider-only and 1 exchange-only.
+- The matched records were a GAIL interim dividend (₹5/share) and a BOSCHLTD face-value subdivision from ₹10 to ₹2. The exchange-only record was an SBCL 2:1 bonus issue. The six provider-only rows were historical dividends for GAIL, SBCL and BOSCHLTD.
+- Provider-only rows are not automatically missing exchange announcements: the NSE side is a small rolling RSS discovery sample, not a complete event history. Yahoo stock-split data also cannot independently distinguish every split from a bonus issue. Do not use Yahoo-only rows as verified accounting events.
+- The earlier missing-secret blocker is resolved: `ATLAS_DEV_DATABASE_URL` is configured and the reconciliation workflow completed successfully.
+
+### Private workspace and migration state
+
+- The Streamlit application already contains OIDC-gated UI paths for private ledger import, holdings snapshots, watchlists, saved scans, EOD price alerts, research notes and workspace deletion.
+- Those UI paths remain deployment-gated. They require `ATLAS_REQUIRE_AUTH=true`, a configured Streamlit OIDC provider, `ATLAS_APP_DATABASE_URL` using a dedicated non-superuser/non-BYPASSRLS application role, and migration 006 on the development database.
+- Neon development currently has migrations 001–005. Migration 006 is present in the branch and covered by disposable PostgreSQL CI integration tests, but it has **not** been applied to the Neon development branch. Production remains untouched. Do not claim private persistence is live until deployment configuration and authenticated end-to-end tenant-isolation tests pass.
+- Applying migration 006 to Neon development is a separate state-changing operation and requires explicit approval for the `atlas-finance-dev` branch. No production migration is authorised.
+
+### Remaining release blockers (ordered)
+
+1. Expand and validate the NSE corporate-action source coverage; the RSS feed alone is not a complete historical register. Add completeness diagnostics, event parsing regression cases and source-health alerts.
+2. Integrate an approved BSE/issuer corporate-action source and reconcile exact ISIN, event type, ex-date, record date, ratio and per-share units. Preserve source-only and ambiguous exceptions for review.
+3. Keep corporate-action accounting disabled for events that are not exact-identity, source-verified and unit-validated. Test splits, subdivisions, bonus issues, dividends and consolidation against broker-statement cases.
+4. Obtain explicit approval before applying migration 006 to the Neon development branch; then configure OIDC and a restricted application role and run live tenant-isolation tests.
+5. Finish persistent broker-ledger reconciliation, saved workspace workflows and deterministic alert evaluation; distinguish user-initiated EOD evaluation from scheduled delivery.
+6. Validate the automated NIFTY 500 refresh on a real scheduled/manual run and verify its commit, data freshness and rollback behaviour. The workflow's presence in a draft PR does not mean it is active on `main`.
+7. Obtain licensed market-data and corporate-action rights before public/commercial redistribution or any claim of exchange-authorised real-time service.
+8. Complete production security, privacy, retention/deletion, backup/restore, monitoring, accessibility, performance and legal reviews.
+
+PR #24 and PR #27 remain open draft pull requests. No merge or production deployment is implied by the successful feature-branch checks. The application is not yet production-ready, and zero defects cannot be guaranteed; release readiness must be demonstrated through repeatable tests and operational evidence.
