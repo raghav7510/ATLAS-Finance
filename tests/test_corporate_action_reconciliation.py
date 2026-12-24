@@ -39,6 +39,26 @@ def test_exact_dividend_and_split_events_match_on_isin_date_and_type():
     assert result["isin"].tolist() == [ISIN, ISIN]
 
 
+def test_historical_isin_change_bridges_only_on_exact_exchange_symbol_date_and_type():
+    old_isin = "INE323A01026"
+    current_isin = "INE323A01034"
+    exchange = exchange_rows([
+        [old_isin, "2026-12-23", "stock_split", 5.0, "nse-url", "event-1", "Face value 10 to 2"],
+    ])
+    exchange["symbol"] = ["BOSCHLTD"]
+    provider = provider_rows([
+        ["BOSCHLTD", "2026-12-23", "stock_split", 5.0, "yfinance", "retrieved"],
+    ])
+
+    result = reconcile_corporate_action_events(
+        exchange, provider, {"BOSCHLTD": current_isin}
+    )
+
+    assert result.iloc[0]["isin"] == old_isin
+    assert result.iloc[0]["status"] == "matched"
+    assert result.iloc[0]["identity_match_method"] == "exact_exchange_symbol_date_event_type_bridge"
+
+
 def test_dividend_tolerance_is_rupees_per_share():
     exchange = exchange_rows([
         [ISIN, "2026-06-10", "dividend", 5.0, "url", "1", "Dividend Rs 5"],
