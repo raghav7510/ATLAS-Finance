@@ -212,6 +212,42 @@ def test_new_poll_updates_existing_observation_without_duplicate_event(database_
     assert health["master_age_minutes"] == 0.0
 
 
+def test_repeated_identical_event_with_changed_publication_time_is_deduplicated(database_url):
+    parsed, raw, http, master, master_meta = sample_inputs()
+    first = persist_nse_rss_observations(
+        parsed, raw, http, security_master=master,
+        security_master_metadata=master_meta,
+        security_master_raw_payload=b"stable-master-snapshot",
+        database_url=database_url,
+    )
+    revised = dict(parsed)
+    revised["retrieved_at"] = "2026-12-23T10:00:00+05:30"
+    revised_item = dict(parsed["items"][0])
+    revised_item["pub_date_raw"] = "Tue, 22 Dec 2026 10:00:00 +0530"
+    revised_item["published_at_utc"] = "2026-12-22T04:30:00+00:00"
+    revised["items"] = [revised_item]
+    revised["payload_sha256"] = sha256(b"<rss>revised</rss>").hexdigest()
+    revised_raw = b"<rss>revised</rss>"
+    revised["payload_bytes"] = len(revised_raw)
+    revised_master_meta = dict(master_meta)
+    revised_master_meta["retrieved_at"] = revised["retrieved_at"]
+    second = persist_nse_rss_observations(
+        revised, revised_raw, http, security_master=master,
+        security_master_metadata=revised_master_meta,
+        security_master_raw_payload=b"stable-master-snapshot",
+        database_url=database_url,
+    )
+    assert first["new_observations"] == 1
+    assert second["new_observations"] == 1
+    events = load_persisted_nse_corporate_action_events(
+        database_url, start_date="2026-12-24", end_date="2026-12-24"
+    )
+    assert len(events) == 1
+    assert events.iloc[0]["isin"] == "INE000A01011"
+    assert events.iloc[0]["event_type"] == "dividend"
+    assert events.iloc[0]["value"] == 5
+
+
 def test_persisted_exchange_event_reconciles_to_provider_event(database_url):
     parsed, raw, http, master, master_meta = sample_inputs()
     persist_nse_rss_observations(
