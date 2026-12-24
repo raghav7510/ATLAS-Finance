@@ -50,3 +50,7 @@ The deployment URL is public and is not an authentication credential. Do not add
 The initial suite checks page availability, top-level navigation, visible Streamlit exception panels and traceback text. It captures one screenshot per workspace and browser diagnostics.
 
 A passing browser smoke test does **not** prove that market prices, financial statements, corporate actions, portfolio calculations, security controls or database persistence are correct. Those require separate deterministic data, integration, accounting and security tests. A third-party provider warning or unavailable quote is not automatically treated as a browser failure. Extend this suite with controlled fixtures before asserting the correctness of data-dependent workflows.
+
+## AEQ failure hand-off
+
+The workflow now writes `aeq-summary.json` and `aeq-summary.md` from the JUnit reports. When a workflow run fails, it opens or updates a single `[AEQ] Automated QA failure` GitHub issue with links to the run and uploaded evidence. This is automated failure capture and triage hand-off, not AI root-cause analysis or code repair. Production deployment and pull-request merging remain manual approval gates.
