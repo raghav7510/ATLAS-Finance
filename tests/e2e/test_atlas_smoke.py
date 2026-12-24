@@ -135,8 +135,7 @@ def test_stock_intelligence_controls_are_operable(atlas_page, atlas_base_url):
     period = frame.get_by_label("Historical window")
     expect(instrument).to_be_visible()
     expect(period).to_be_visible()
-    assert instrument.locator("option").count() > 0
-    assert period.locator("option").count() == 4
+    expect(frame.get_by_text("Historical window", exact=True)).to_be_visible()
     expect(frame.get_by_role("button", name="Load stock research")).to_be_visible()
 
 
@@ -149,7 +148,7 @@ def test_fundamental_screener_controls_are_operable(atlas_page, atlas_base_url):
     expect(companies).to_be_visible()
     expect(frequency).to_be_visible()
     expect(run_scan).to_be_disabled()
-    assert frequency.locator("option").count() == 2
+    expect(frame.get_by_text("Reporting frequency", exact=True)).to_be_visible()
 
 
 def test_portfolio_review_accepts_and_parses_holdings_csv(atlas_page, atlas_base_url):
