@@ -65,9 +65,10 @@ Free hosting does not grant market-data rights. Public display/redistribution of
 3. Workers validate authentication tokens and set tenant context for database operations; all private data remains protected by PostgreSQL RLS.
 4. Neon PostgreSQL remains the system of record.
 5. GitHub Actions run Python ingestion, identity resolution, corporate-action accounting validation and reconciliation on controlled schedules.
-6. Common NIFTY 500 market snapshots and screening results are computed once and cached; users do not trigger independent upstream provider fetches.
-7. Per-user portfolio calculations are bounded and cached by portfolio version. Heavy historical batch calculations are not run inside Workers.
-8. No broker upload is retained as a public object. Parse in memory, validate, store normalized rows and file hash metadata, and keep sensitive source documents out of public storage.
+6. Common NIFTY 500 market snapshots and screening results are computed once. Where source terms permit public display, publish compact versioned JSON snapshots as static Cloudflare Pages assets so anonymous market browsing does not invoke a Worker. Do not publish any market-data payload until redistribution rights are established.
+7. Keep authenticated Worker API calls for user-specific portfolio data and protected operations. Set an initial operating budget of no more than 30,000 Worker invocations/day; static asset requests must bypass Worker execution. Batch endpoints and avoid polling. The earlier 3-million monthly API-request scenario would average about 100,000 Worker requests/day and has no free-tier headroom.
+8. Per-user portfolio calculations are bounded and cached by portfolio version. Heavy historical batch calculations are not run inside Workers.
+9. No broker upload is retained as a public object. Parse in memory, validate, store normalized rows and file hash metadata, and keep sensitive source documents out of public storage.
 
 ## Migration approach
 
