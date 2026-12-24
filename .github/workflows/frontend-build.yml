@@ -2,11 +2,12 @@ name: ATLAS frontend build
 
 on:
   pull_request:
+    branches: [main, feat/corporate-actions-pipeline-release]
     paths:
       - 'frontend/**'
       - '.github/workflows/frontend-build.yml'
   push:
-    branches: [main]
+    branches: [main, feat/free-tier-platform-foundation]
     paths:
       - 'frontend/**'
       - '.github/workflows/frontend-build.yml'
