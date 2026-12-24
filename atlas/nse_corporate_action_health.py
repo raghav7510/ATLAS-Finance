@@ -94,8 +94,12 @@ def get_nse_corporate_action_health(
     max_ingestion_age_minutes: int = 60,
     max_master_age_minutes: int = 60,
     max_reconciliation_age_hours: int = 36,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Return freshness and identity-quality metrics without changing the database."""
+    """Return freshness and identity-quality metrics without changing the database.
+
+    The reference time is injectable for deterministic freshness tests.
+    """
     _validate_thresholds(
         max_ingestion_age_minutes,
         max_master_age_minutes,
@@ -122,6 +126,7 @@ def get_nse_corporate_action_health(
         max_ingestion_age_minutes=max_ingestion_age_minutes,
         max_master_age_minutes=max_master_age_minutes,
         max_reconciliation_age_hours=max_reconciliation_age_hours,
+        now=now,
     )
 
 
