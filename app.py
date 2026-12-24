@@ -818,10 +818,14 @@ elif page=="Fundamental Screener":
         snapshot=load_universe_snapshot()
         eligible=pricing_universe(snapshot)
         stock_options={str(row.symbol):str(row.symbol)+".NS" for row in eligible.itertuples(index=False)}
+        def optional_metadata_text(row, field):
+            value = next((item for key, item in row._asdict().items() if key.lower() == field), "")
+            return "" if pd.isna(value) else str(value).strip()
+
         stock_metadata={
             str(row.symbol): (
-                str(next((v for k,v in row._asdict().items() if k.lower()=="sector"), "") or ""),
-                str(next((v for k,v in row._asdict().items() if k.lower()=="industry"), "") or ""),
+                optional_metadata_text(row, "sector"),
+                optional_metadata_text(row, "industry"),
             )
             for row in eligible.itertuples(index=False)
         }
