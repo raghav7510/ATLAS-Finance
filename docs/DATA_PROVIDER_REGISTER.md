@@ -1,6 +1,6 @@
 # ATLAS Finance — data provider register
 
-Last reviewed: 22 December 2026
+Last reviewed: 24 December 2026
 
 This register distinguishes the source of a dataset from the software connector used to retrieve it. A connector being available in ChatGPT does not mean the same connector is available inside the deployed Streamlit application.
 
@@ -13,9 +13,9 @@ This register distinguishes the source of a dataset from the software connector 
 | Historical OHLCV, indicative quotes and action cross-checks | Yahoo Finance via `yfinance` | Streamlit provider adapter and daily corporate-action reconciliation workflow; scheduled NIFTY 500 coverage audit | Third-party; potentially delayed, EOD or indicative intraday | Not exchange-authorised; coverage, adjustments, timestamps and action completeness may vary. Yahoo split actions may not distinguish bonus issues. Redistribution/commercial rights for a public multi-user service are not established. |
 | Company financial statements | Yahoo Finance via `yfinance` | Streamlit fundamental service | Third-party, unverified provider statements | Not a substitute for audited company filings; line-item coverage and period comparability vary. |
 | Bank/NBFC operating metrics | Filing-linked JSON observations | User-supplied/provider-export workflow | Evidence-linked, reviewed/quarantined by schema | Direct scheduled DalalOS connector access is not available from the standalone Streamlit app. |
-| BSE corporate actions | BSE Self Data Feed corporate-data API: https://marketdata.bseindia.com/ | Selected as the preferred direct exchange source; not yet connected to ATLAS runtime | Official BSE corporate-data product covering announcements, disclosures and corporate actions | Registration, KYC, plan selection, pricing and data agreements are required. API manuals/credentials must be obtained from the portal before implementing the transport adapter; no endpoint or payload is guessed. |
+| BSE corporate actions | BSE corporate-data product; official product information: https://www.bseindia.com/downloads1/Information_Products_Pricing_Sheet.pdf | Not connected to ATLAS runtime | BSE identifies Corporate Actions as part of its corporate-data product suite; subscription is required | The public website's internal JSON endpoints are not a published, approved developer API. Do not use them as a production source. Obtain the official BSE Self Data Feed/API manual, KYC, written quote, contract, credentials and explicit storage/display/redistribution rights before building the adapter. |
 | Independent corporate-action cross-check | BSE-derived structured records accessed through DalalOS | ChatGPT-side research/validation only | Cross-check evidence, not an ATLAS runtime feed | Not currently ingested into the Streamlit application or the Neon event store. |
-| Durable corporate-action storage and reconciliation evidence | Neon PostgreSQL `atlas-finance-dev` branch | GitHub Actions using the dedicated `ATLAS_DEV_DATABASE_URL` secret | Development-only; migrations 001–005 applied and schema-verified | Development currently has 14 ingestion runs, 3 observations, 3 candidates and 0 reconciliation runs. Migration 006 adds private portfolio tables but has not been applied. The production branch has no Atlas application tables and has not been migrated. |
+| Durable corporate-action storage and reconciliation evidence | Neon PostgreSQL `atlas-finance-dev` branch | GitHub Actions using the dedicated `ATLAS_DEV_DATABASE_URL` secret | Development-only; migrations 001–005 applied and schema-verified | Latest observed health snapshot: 30 ingestion runs, 23 observations, 23 candidates, 7 exact-resolved identities, 16 unresolved/pending identities, 2 security-master snapshots and 9 reconciliation runs. The latest RSS poll persisted 4 repeated observations and passed freshness checks. Identity resolution is only 30.43%, so this is not complete coverage. Migration 006 adds private portfolio tables but has not been applied to Neon. Production remains untouched. |
 
 ## Licensed provider evaluation
 
@@ -48,3 +48,18 @@ This register distinguishes the source of a dataset from the software connector 
 - Bank/NBFC screening: `docs/BANK_NBFC_SCREENING.md`
 - Filing-linked operating metrics: `docs/OPERATING_METRICS_INGESTION.md`
 - Current limitations and release gates: `docs/IMPLEMENTATION_ROADMAP.md`
+
+
+## BSE source approval gate — 24 December 2026
+
+BSE's official February 2025 Information Products Tariff Sheet lists Corporate Actions among its corporate-data products and describes corporate data as a subscription product. It also lists historical corporate data products for analytics/back-testing. This is evidence that a licensed BSE corporate-data route exists; it is not evidence that an undocumented website endpoint may be used as a production API. See the official [BSE Information Products Tariff Sheet](https://www.bseindia.com/downloads1/Information_Products_Pricing_Sheet.pdf).
+
+A technical review of third-party BSE clients and website scripts surfaced internal JSON routes under `api.bseindia.com/BseIndiaAPI/api`. These are website implementation details, not a published API contract or proof of permission to poll, store or redistribute the data. They are explicitly excluded from the approved ATLAS source register until BSE provides written confirmation and documentation.
+
+**Decision:** do not build a production BSE adapter against guessed/internal endpoints. Request the official Corporate Actions data manual and a written quote from BSE, including historical backfill, corrections/cancellations, polling cadence, storage, public display, redistribution, caching and retention rights. Once the contract and API documentation are available, implement the adapter behind a provider-neutral interface with fixtures, pagination tests, rate limits and source-health monitoring.
+
+### Current source limitations
+
+- NSE RSS remains a rolling discovery feed; latest health shows 23 persisted observations and 23 candidates, but only 7 identities exact-resolved (30.43%). The remaining 16 are unresolved/pending and must remain excluded from exact-identity reconciliation and accounting until historical security-master evidence or approved identity resolution is available.
+- The latest Yahoo/NSE reconciliation passes its configured technical gate, but 6 provider-only rows use the current symbol-to-ISIN mapping for historical dates. They are diagnostics, not verified historical exchange events. The exact Bosch historical ISIN transition is bridged only where the exchange itself provides a unique symbol/date/type key.
+- No BSE-derived data is currently ingested into the ATLAS runtime or Neon event store.
