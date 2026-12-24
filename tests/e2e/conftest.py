@@ -5,7 +5,6 @@ import re
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -23,7 +22,7 @@ def atlas_base_url(request: pytest.FixtureRequest) -> str:
 
 
 @pytest.fixture
-def atlas_page(browser, request: pytest.FixtureRequest) -> Page:
+def atlas_page(browser, request: pytest.FixtureRequest):
     """Create a traced browser context and retain diagnostics for the HTML report."""
     results_dir = Path("test-results")
     results_dir.mkdir(parents=True, exist_ok=True)
