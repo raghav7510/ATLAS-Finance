@@ -603,3 +603,14 @@ This section supersedes any earlier statements in this document that conflict wi
 8. Complete production security, privacy, retention/deletion, backup/restore, monitoring, accessibility, performance and legal reviews.
 
 PR #24 and PR #27 remain open draft pull requests. No merge or production deployment is implied by the successful feature-branch checks. The application is not yet production-ready, and zero defects cannot be guaranteed; release readiness must be demonstrated through repeatable tests and operational evidence.
+
+
+### Reconciliation hardening — latest branch head 24 Dec 2026
+
+- The latest feature-branch CI run [51609702888](https://github.com/raghav7510/ATLAS-Finance/actions/runs/51609702888) passed Python compilation, regression tests, Streamlit startup and PostgreSQL migration/persistence integration. CodeQL [51609703047](https://github.com/raghav7510/ATLAS-Finance/actions/runs/51609703047) passed.
+- The live ingestion run [51609693891](https://github.com/raghav7510/ATLAS-Finance/actions/runs/51609693891) passed, persisted the NSE RSS payload and 2,663-row security master, and passed persisted health checks.
+- The latest reconciliation [51609694038](https://github.com/raghav7510/ATLAS-Finance/actions/runs/51609694038) passed with 3 normalized NSE events, 8 Yahoo observations, 2 matches, 6 provider-only observations and 1 exchange-only event. All 3 provider symbol requests were available.
+- A real duplicate was identified in Neon development: Shivalik Bimetal Controls' identical 2:1 bonus announcement was stored twice because the RSS publication timestamp changed and the feed supplied no GUID. The query now collapses repeated observations only when ISIN, ex-date, event type, value, unit and raw purpose agree; materially different duplicates remain ambiguous. A PostgreSQL integration regression test covers the no-GUID case.
+- A real historical ISIN transition was identified for Bosch's 10-to-2 face-value subdivision. The exchange event retains the historical ISIN while the latest security master carries a different current ISIN. Reconciliation now permits a narrowly scoped bridge only when the NSE event supplies one unique exact symbol + ex-date + event-type key, and exposes `exact_exchange_symbol_date_event_type_bridge` in the report. This is not fuzzy identity matching.
+- **Remaining identity limitation:** provider-only historical events still use the latest symbol-to-ISIN map. This is not an effective-dated historical identity registry. Those rows are diagnostic only and must not be promoted to verified accounting events. Building and validating historical symbol/ISIN effective dates remains a release blocker.
+- Automated ingestion and reconciliation workflows now open/update deduplicated GitHub issues on failure and close them after a successful run. These workflow changes are on the draft feature branch and do not become scheduled main-branch operations until the PR is merged.
