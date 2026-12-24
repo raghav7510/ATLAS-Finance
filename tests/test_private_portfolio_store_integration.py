@@ -268,16 +268,8 @@ def test_concurrent_replay_of_same_broker_statement_creates_one_batch():
                 (digest,),
             )
             assert cursor.fetchone()[0] == 1
-            cursor.execute(
-                """
-                SELECT COUNT(*)
-                FROM atlas_portfolio_transactions
-                WHERE transaction_fingerprint = %s
-                """,
-                (results[0]["batch_id"],),
-            )
             # The batch must contain exactly one statement row and one accepted
-            # transaction; verify by joining on its returned batch identifier.
+            # transaction.
             cursor.execute(
                 "SELECT COUNT(*) FROM atlas_portfolio_transactions WHERE batch_id=%s",
                 (results[0]["batch_id"],),
