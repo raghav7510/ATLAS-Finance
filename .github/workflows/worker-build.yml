@@ -2,11 +2,12 @@ name: ATLAS Cloudflare Worker validation
 
 on:
   pull_request:
+    branches: [main, feat/corporate-actions-pipeline-release]
     paths:
       - 'workers/api/**'
       - '.github/workflows/worker-build.yml'
   push:
-    branches: [main]
+    branches: [main, feat/free-tier-platform-foundation]
     paths:
       - 'workers/api/**'
       - '.github/workflows/worker-build.yml'
