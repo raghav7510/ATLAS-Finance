@@ -1,6 +1,9 @@
 name: ATLAS Yahoo NIFTY 500 Provider Audit
 
 on:
+  push:
+    branches:
+      - feat/corporate-actions-pipeline-release
   schedule:
     # Run the full-universe coverage audit after the Indian cash-market session.
     - cron: "45 12 * * 1-5"
