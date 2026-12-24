@@ -545,3 +545,21 @@ A feature is complete only when:
 - the feature has been reviewed in the hosted application.
 
 **No feature should be described as live, production-ready, accurate or complete solely because its code has been committed.**
+
+
+## Live infrastructure validation — 24 December 2026
+
+Read-only inspection of the Neon project confirmed:
+
+- Development branch `atlas-finance-dev` exists and is separate from `production`.
+- Development database has migrations 001–005 recorded.
+- Development database contains 22 NSE RSS ingestion runs, 19 observations, 19 event candidates and 2,668 security-master instrument rows.
+- Three event candidates currently have exact resolved security identities; the remaining candidates require identity resolution or manual review. The RSS feed is a discovery source and this limited set is not a complete corporate-action universe.
+- No Yahoo/NSE reconciliation run has yet been persisted.
+- Production branch currently has no ATLAS application tables; do not apply development migrations to production as part of this stage.
+
+A first scheduled reconciliation was triggered from the development pipeline branch. It failed closed at the secret check because GitHub Actions secret `ATLAS_DEV_DATABASE_URL` is missing. No provider fetch or database write was attempted. Tracking issue: https://github.com/raghav7510/ATLAS-Finance/issues/29. Configure the secret with the TLS-enabled connection URI for Neon branch `atlas-finance-dev`, never the production branch, then rerun reconciliation.
+
+The PR #24 integration suite initially exposed a non-deterministic freshness test: a fixture timestamp from 22 December was compared with the actual 24 December wall clock while asserting zero age. The health function now accepts an optional reference time and the integration test injects the fixture timestamp. The full ATLAS CI run for this change passed, including PostgreSQL migration/persistence integration and Streamlit startup.
+
+The next infrastructure gates remain: complete live reconciliation and inspect its exceptions; apply migration 006 to the development branch only after review; verify full 500-member coverage and source freshness; then validate corporate-action accounting. No production readiness claim is made.
