@@ -64,6 +64,17 @@ hr{border-color:#263650}
 .footerline{display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}
 .smallnote{font-size:10px;color:#8191aa;line-height:1.7}
 .tag{display:inline-block;border:1px solid #34486b;border-radius:20px;padding:5px 9px;color:#b0c0df;font:9px 'DM Mono';margin:3px 5px 3px 0}
+.atlas-market-tape{position:fixed!important;top:0!important;left:0!important;right:0!important;z-index:100000!important;height:42px;overflow:hidden;display:flex;align-items:center;background:rgba(7,12,21,.985);border-bottom:1px solid #263247;box-shadow:0 5px 20px rgba(0,0,0,.28)}
+.market-tape-track{display:flex;width:max-content;min-width:max-content;animation:atlas-tape-scroll 300s linear infinite;will-change:transform}
+.market-tape-group{display:flex;align-items:center;flex:0 0 auto}
+.market-tape-item{height:42px;min-width:max-content;display:inline-flex;align-items:center;gap:10px;padding:0 19px;border-right:1px solid #1d293a;color:#9eabc0;font:11px 'DM Mono',monospace;white-space:nowrap}
+.market-tape-item b{color:#e6ebf5;font-size:10px;letter-spacing:.035em;font-weight:700}
+.market-tape-item strong{color:#aeb9cb;font-size:10px;font-weight:500}
+.market-tape-item em{font-style:normal;font-size:10px;font-weight:700}
+.market-tape-item .positive{color:#37c99b}.market-tape-item .negative{color:#ee7581}
+.atlas-market-tape:hover .market-tape-track{animation-play-state:paused}
+@keyframes atlas-tape-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){.market-tape-track{animation:none!important}.atlas-market-tape{overflow-x:auto}}
 .floating-pulse{position:fixed;right:22px;top:92px;bottom:auto;z-index:9999;background:rgba(13,25,42,.96);border:1px solid #526b9b;box-shadow:0 14px 45px #0008;border-radius:13px;padding:12px 15px;min-width:245px;backdrop-filter:blur(16px)}.floating-pulse .fp-head{font:9px 'DM Mono';letter-spacing:.13em;color:#a7baff;margin-bottom:9px}.floating-pulse .fp-row{display:flex;justify-content:space-between;gap:18px;padding:5px 0;border-top:1px solid #263650;font:10px 'DM Mono';color:#dce5f7}.floating-pulse .fp-up{color:#40d6ad}.floating-pulse .fp-down{color:#ff7888}.floating-pulse .fp-foot{font:8px 'DM Mono';color:#8292ad;margin-top:7px}
 </style>
 <link rel="stylesheet" href="app/static/atlas.css">
@@ -857,6 +868,10 @@ elif page=="Fundamental Screener":
         frequency="annual" if frequency_label=="Annual" else "quarterly"
         st.caption(f"{len(selected_symbols)} selected · maximum {MAX_COMPANIES_PER_RUN} per run · results cached for six hours.")
         if st.button("Run fundamental scan",type="primary",key="atlas_run_fundamental_scan",disabled=not selected_symbols):
+            # A deliberate scan request must bypass the six-hour result cache.
+            # Otherwise users can press Run and receive stale provider output.
+            fetch_fundamental_scan.clear()
+            st.session_state.atlas_fundamental_scan_error=""
             pairs=tuple((symbol,stock_options[symbol]) for symbol in selected_symbols)
             metadata_rows=tuple(
                 (symbol, *stock_metadata.get(symbol, ("","")))
@@ -874,6 +889,9 @@ elif page=="Fundamental Screener":
         if st.session_state.get("atlas_fundamental_scan_error"):
             st.error(f"Fundamental scan failed: {st.session_state.atlas_fundamental_scan_error}")
         scan_results=st.session_state.get("atlas_fundamental_scan_results",pd.DataFrame())
+        if not scan_results.empty and "Screening group" not in scan_results.columns:
+            st.error("The screener returned an unexpected result schema. Clear the app cache and retry.")
+            scan_results=pd.DataFrame(columns=["Symbol","Screening group"])
         scan_diagnostics=st.session_state.get("atlas_fundamental_scan_diagnostics",pd.DataFrame())
         if not scan_diagnostics.empty:
             evaluated=int((scan_diagnostics["Status"]=="Evaluated").sum())
@@ -959,6 +977,10 @@ elif page=="Fundamental Screener":
                 - Yahoo Finance statement availability, units, consolidation basis and reporting-period coverage can vary. Verify shortlisted figures against company filings.
                 - No composite score, valuation multiple, recommendation, peer ranking or historical backtest is produced.
                 """)
+        elif not scan_diagnostics.empty:
+            st.warning("The scan completed, but no company returned a usable income statement. Expand Company-level coverage diagnostics to inspect provider errors. Try fewer companies or the other reporting frequency.")
+            with st.expander("Company-level coverage diagnostics", expanded=True):
+                st.dataframe(scan_diagnostics,use_container_width=True,hide_index=True)
         else:
             st.info("Select up to 25 companies and run a scan. No provider requests are made before you press the button.")
     else:
