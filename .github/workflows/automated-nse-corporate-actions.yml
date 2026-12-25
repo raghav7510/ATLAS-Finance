@@ -52,11 +52,12 @@ jobs:
           python -m scripts.ingest_nse_corporate_action_rss \
             --output-dir artifacts/nse-corporate-actions
 
-      - name: Verify persisted pipeline health
+      - name: Verify persisted ingestion health
         env:
           DATABASE_URL: ${{ secrets.ATLAS_DEV_DATABASE_URL }}
         run: |
           python -m scripts.check_nse_corporate_action_health \
+            --scope ingestion \
             --max-ingestion-age-minutes 60 \
             --max-master-age-minutes 60 > artifacts/nse-corporate-actions/health_report.json
 
