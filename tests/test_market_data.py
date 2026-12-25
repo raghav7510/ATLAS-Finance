@@ -253,3 +253,53 @@ def test_normalise_ohlcv_rejects_invalid_corporate_action_values(column, values)
     frame = valid_frame().assign(**{column: values})
     with pytest.raises(MarketDataError, match="Corporate-action field"):
         normalise_ohlcv(frame)
+
+
+def test_single_provider_retries_transient_empty_history(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from atlas.market_data import YahooFinanceProvider
+
+    calls = []
+
+    class FakeTicker:
+        def __init__(self, ticker):
+            assert ticker == "GAIL.NS"
+
+        def history(self, **kwargs):
+            calls.append(kwargs)
+            if len(calls) == 1:
+                return pd.DataFrame()
+            return valid_frame()
+
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(Ticker=FakeTicker))
+    monkeypatch.setattr("time.sleep", lambda _: None)
+
+    result = YahooFinanceProvider().get_history("GAIL.NS", period="5y")
+
+    assert len(calls) == 2
+    assert result.symbol == "GAIL.NS"
+    assert result.frame["close"].tolist() == [102.0, 103.0]
+
+
+def test_single_provider_does_not_retry_malformed_nonempty_history(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from atlas.market_data import YahooFinanceProvider
+
+    calls = []
+
+    class FakeTicker:
+        def history(self, **kwargs):
+            calls.append(kwargs)
+            return valid_frame().drop(columns=["Volume"])
+
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(Ticker=FakeTicker))
+    monkeypatch.setattr("time.sleep", lambda _: None)
+
+    with pytest.raises(MarketDataError, match="missing"):
+        YahooFinanceProvider().get_history("GAIL.NS")
+
+    assert len(calls) == 1
