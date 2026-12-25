@@ -15,15 +15,36 @@ if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
 from atlas.provider_audit import classify_observation, extract_symbol_frame, alternate_yahoo_tickers, resolved_observation_status, resolved_session_status
 from atlas.universe_registry import load_universe_snapshot, pricing_universe
 
+def audit_exit_code(summary, *, minimum_coverage_pct=90.0, minimum_session_freshness_pct=85.0):
+    """Fail closed when full-universe quote coverage or session freshness is inadequate."""
+    for name, value in (
+        ("minimum_coverage_pct", minimum_coverage_pct),
+        ("minimum_session_freshness_pct", minimum_session_freshness_pct),
+    ):
+        if not 0 <= float(value) <= 100:
+            raise ValueError(f"{name} must be between 0 and 100.")
+    if summary.get("snapshot_freshness") not in {"current", "fresh"}:
+        return 2
+    if float(summary.get("resolved_coverage_pct") or 0) < float(minimum_coverage_pct):
+        return 2
+    if float(summary.get("resolved_session_freshness_pct") or 0) < float(minimum_session_freshness_pct):
+        return 2
+    return 0
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--batch-size",type=int,default=25)
     parser.add_argument("--period",default="5d")
     parser.add_argument("--max-age-days",type=int,default=5)
+    parser.add_argument("--minimum-coverage-pct",type=float,default=90.0)
+    parser.add_argument("--minimum-session-freshness-pct",type=float,default=85.0)
     parser.add_argument("--output-dir",default="reports/market_data_audit")
     args=parser.parse_args()
     if args.batch_size<1 or args.max_age_days<0:
         raise SystemExit("batch-size must be positive and max-age-days cannot be negative.")
+    if not 0 <= args.minimum_coverage_pct <= 100 or not 0 <= args.minimum_session_freshness_pct <= 100:
+        raise SystemExit("Coverage thresholds must be between 0 and 100.")
     snapshot=load_universe_snapshot()
     members=pricing_universe(snapshot)
     symbols=members["symbol"].astype(str).str.strip().str.upper().tolist()
@@ -151,11 +172,19 @@ def main():
         "batch_size":args.batch_size,"period":args.period,"max_age_days":args.max_age_days,
         "elapsed_seconds":round(time.monotonic()-started,3),
         "csv_file":str(csv_path),
+        "minimum_coverage_pct":args.minimum_coverage_pct,
+        "minimum_session_freshness_pct":args.minimum_session_freshness_pct,
         "disclaimer":"Third-party Yahoo Finance observations; not guaranteed real-time, complete, exchange-authorised, or licensed for redistribution."
     }
+    gate_code=audit_exit_code(
+        summary,
+        minimum_coverage_pct=args.minimum_coverage_pct,
+        minimum_session_freshness_pct=args.minimum_session_freshness_pct,
+    )
+    summary["gate_status"]="passed" if gate_code==0 else "failed"
     json_path.write_text(json.dumps(summary,indent=2),encoding="utf-8")
     print(json.dumps(summary,indent=2))
-    return 0
+    return gate_code
 
 if __name__=="__main__":
     raise SystemExit(main())

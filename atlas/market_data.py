@@ -188,18 +188,43 @@ class YahooFinanceProvider:
     def get_history(
         self, symbol: str, *, period: str = "1y", interval: str = "1d"
     ) -> PriceHistory:
+        import time
         import yfinance as yf
 
         ticker = str(symbol).strip().upper()
         if not ticker:
             raise ValueError("symbol is required.")
-        try:
-            raw = yf.Ticker(ticker).history(
-                period=period, interval=interval, auto_adjust=False, actions=True
-            )
-        except Exception as exc:
-            raise MarketDataError(f"Yahoo Finance request failed for {ticker}: {exc}") from exc
-        clean = normalise_ohlcv(raw)
+
+        # Yahoo occasionally returns an empty chart payload for a valid ticker.
+        # Retry only transport/empty-response failures; malformed non-empty
+        # OHLCV data must fail immediately rather than being hidden by retries.
+        attempts = 3
+        last_error: Exception | None = None
+        clean: pd.DataFrame | None = None
+        for attempt in range(attempts):
+            try:
+                raw = yf.Ticker(ticker).history(
+                    period=period, interval=interval, auto_adjust=False, actions=True
+                )
+            except Exception as exc:
+                last_error = exc
+            else:
+                if not isinstance(raw, pd.DataFrame) or raw.empty:
+                    last_error = MarketDataError(
+                        f"Yahoo Finance returned an empty history response for {ticker}."
+                    )
+                else:
+                    # Validate non-empty payloads immediately; retries must not
+                    # conceal malformed or economically invalid price data.
+                    clean = normalise_ohlcv(raw)
+                    break
+            if attempt < attempts - 1:
+                time.sleep(0.5 * (attempt + 1))
+
+        if clean is None:
+            raise MarketDataError(
+                f"Yahoo Finance returned no usable history for {ticker} after {attempts} attempts."
+            ) from last_error
         retrieved = datetime.now(timezone.utc).isoformat()
         as_of = pd.Timestamp(clean.index[-1]).isoformat()
         provenance = DataProvenance(

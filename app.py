@@ -1,5 +1,9 @@
 from __future__ import annotations
 from datetime import datetime, timezone
+from html import escape as html_escape
+import hashlib
+import json
+import os
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -17,10 +21,45 @@ from atlas.fundamental_scanner import run_fundamental_scan, filter_fundamental_r
 from atlas.sector_screening import applicable_metrics
 from atlas.financial_sector import calculate_bank_metrics, calculate_nbfc_metrics, filter_banks, filter_nbfcs, FinancialSectorError
 from atlas.operating_metrics import normalise_operating_metrics, latest_observations, comparable_observations, OperatingMetricError
-from atlas.ledger import LedgerError, portfolio_valuation, process_ledger, xirr
+from atlas.ledger import LedgerError, normalise_ledger, portfolio_valuation, process_ledger, xirr
+from atlas.auth import authentication_required, authenticated_subject, get_setting
+from atlas.portfolio_store import (
+    PortfolioStoreError, persist_ledger_import, persist_holdings_snapshot, list_holdings_snapshots, load_verified_nse_corporate_actions, save_watchlist, save_scan,
+    save_alert, save_research_note, list_watchlists, list_saved_scans,
+    list_alerts, list_research_notes, list_statement_rows, record_alert_evaluation, delete_user_workspace,
+)
+from atlas.alerts import AlertEvaluationError, evaluate_price_alert
+from atlas.corporate_action_accounting import CorporateActionAccountingError
 from atlas.scanner import scan_technical_universe
 
 st.set_page_config(page_title="ATLAS Finance | Indian Equity Intelligence",page_icon="◈",layout="wide",initial_sidebar_state="collapsed")
+
+# Streamlit Community Cloud secrets are not automatically exposed as environment variables.
+# Bridge only named runtime secrets into the process environment for the data-access modules.
+for _secret_name in ("ATLAS_APP_DATABASE_URL", "ATLAS_CORPORATE_ACTIONS_DATABASE_URL"):
+    _secret_value = get_setting(_secret_name)
+    if _secret_value:
+        os.environ[_secret_name] = str(_secret_value)
+
+AUTH_REQUIRED = authentication_required()
+AUTHENTICATED_USER_ID = None
+if AUTH_REQUIRED:
+    try:
+        _atlas_user = st.user
+        AUTHENTICATED_USER_ID = authenticated_subject(_atlas_user)
+    except Exception as exc:
+        st.error(f"Authentication is required but the OIDC configuration is invalid: {exc}")
+        st.stop()
+    if AUTHENTICATED_USER_ID is None:
+        st.title("ATLAS Finance — private workspace")
+        st.write("Sign in to access private portfolios, saved research and personal alerts.")
+        if st.button("Sign in securely", type="primary"):
+            st.login()
+        st.stop()
+
+if AUTH_REQUIRED and AUTHENTICATED_USER_ID:
+    st.sidebar.caption("Authenticated private workspace")
+    st.sidebar.button("Sign out", on_click=st.logout, key="atlas_sign_out")
 
 st.markdown("""
 <style>
@@ -83,32 +122,38 @@ hr{border-color:#263650}
 def money(v):
     return "₹"+format(float(v),",.2f")
 def metric(label,value,sub=""):
-    st.markdown(f'<div class="metric"><div class="label">{label}</div><div class="value">{value}</div><div class="sub">{sub}</div></div>',unsafe_allow_html=True)
+    safe = tuple(html_escape(str(item), quote=True) for item in (label, value, sub))
+    st.markdown(f'<div class="metric"><div class="label">{safe[0]}</div><div class="value">{safe[1]}</div><div class="sub">{safe[2]}</div></div>',unsafe_allow_html=True)
 def hero(k,title,desc):
-    st.markdown(f'<div class="hero"><div class="eyebrow">{k}</div><h1>{title}</h1><p>{desc}</p></div>',unsafe_allow_html=True)
+    safe_title = html_escape(str(title), quote=True).replace("&lt;em&gt;", "<em>").replace("&lt;/em&gt;", "</em>")
+    st.markdown(f'<div class="hero"><div class="eyebrow">{html_escape(str(k), quote=True)}</div><h1>{safe_title}</h1><p>{html_escape(str(desc), quote=True)}</p></div>',unsafe_allow_html=True)
 def heading(title,desc=None):
-    st.markdown(f'<div class="section-title">{title}</div>',unsafe_allow_html=True)
-    if desc: st.markdown(f'<div class="section-copy">{desc}</div>',unsafe_allow_html=True)
+    st.markdown(f'<div class="section-title">{html_escape(str(title), quote=True)}</div>',unsafe_allow_html=True)
+    if desc: st.markdown(f'<div class="section-copy">{html_escape(str(desc), quote=True)}</div>',unsafe_allow_html=True)
 def panel_open(k,t):
-    st.markdown(f'<div class="panel"><div class="eyebrow">{k}</div><h3>{t}</h3>',unsafe_allow_html=True)
+    st.markdown(f'<div class="panel"><div class="eyebrow">{html_escape(str(k), quote=True)}</div><h3>{html_escape(str(t), quote=True)}</h3>',unsafe_allow_html=True)
 def panel_close(): st.markdown('</div>',unsafe_allow_html=True)
 
-# A broad NIFTY 50 coverage universe. Yahoo Finance symbols are used through yfinance.
-NIFTY50 = [
-("ADANIENT","ADANIENT.NS"),("ADANIPORTS","ADANIPORTS.NS"),("APOLLOHOSP","APOLLOHOSP.NS"),("ASIANPAINT","ASIANPAINT.NS"),
-("AXISBANK","AXISBANK.NS"),("BAJAJ-AUTO","BAJAJ-AUTO.NS"),("BAJFINANCE","BAJFINANCE.NS"),("BAJAJFINSV","BAJAJFINSV.NS"),
-("BEL","BEL.NS"),("BHARTIARTL","BHARTIARTL.NS"),("CIPLA","CIPLA.NS"),("COALINDIA","COALINDIA.NS"),
-("DRREDDY","DRREDDY.NS"),("EICHERMOT","EICHERMOT.NS"),("ETERNAL","ETERNAL.NS"),("GRASIM","GRASIM.NS"),
-("HCLTECH","HCLTECH.NS"),("HDFCBANK","HDFCBANK.NS"),("HDFCLIFE","HDFCLIFE.NS"),("HEROMOTOCO","HEROMOTOCO.NS"),
-("HINDALCO","HINDALCO.NS"),("HINDUNILVR","HINDUNILVR.NS"),("ICICIBANK","ICICIBANK.NS"),("INDUSINDBK","INDUSINDBK.NS"),
-("INFY","INFY.NS"),("ITC","ITC.NS"),("JIOFIN","JIOFIN.NS"),("JSWSTEEL","JSWSTEEL.NS"),
-("KOTAKBANK","KOTAKBANK.NS"),("LT","LT.NS"),("M&M","M&M.NS"),("MARUTI","MARUTI.NS"),
-("NESTLEIND","NESTLEIND.NS"),("NTPC","NTPC.NS"),("ONGC","ONGC.NS"),("POWERGRID","POWERGRID.NS"),
-("RELIANCE","RELIANCE.NS"),("SBILIFE","SBILIFE.NS"),("SBIN","SBIN.NS"),("SHRIRAMFIN","SHRIRAMFIN.NS"),
-("SUNPHARMA","SUNPHARMA.NS"),("TATACONSUM","TATACONSUM.NS"),("TATAMOTORS","TATAMOTORS.NS"),("TATASTEEL","TATASTEEL.NS"),
-("TCS","TCS.NS"),("TECHM","TECHM.NS"),("TITAN","TITAN.NS"),("TRENT","TRENT.NS"),
-("ULTRACEMCO","ULTRACEMCO.NS"),("WIPRO","WIPRO.NS")
-]
+# The application universe is loaded only from a validated, persisted NIFTY 500 snapshot.
+# No static NIFTY 50 fallback is used when the source snapshot is missing or invalid.
+try:
+    _atlas_universe_snapshot = load_universe_snapshot()
+    _atlas_pricing_members = pricing_universe(_atlas_universe_snapshot)
+    NIFTY_UNIVERSE = [
+        (str(row.symbol), str(row.symbol) + ".NS")
+        for row in _atlas_pricing_members.itertuples(index=False)
+    ]
+    SYMBOL_TO_ISIN = {
+        str(row.symbol): str(row.isin)
+        for row in _atlas_pricing_members.itertuples(index=False)
+        if pd.notna(row.isin) and str(row.isin).strip()
+    }
+    NIFTY_UNIVERSE_ERROR = None
+except (FileNotFoundError, ValueError, KeyError, OSError) as _universe_error:
+    NIFTY_UNIVERSE = []
+    SYMBOL_TO_ISIN = {}
+    NIFTY_UNIVERSE_ERROR = str(_universe_error)
+
 INDEX_SYMBOLS=[("NIFTY 50","^NSEI"),("BANK NIFTY","^NSEBANK"),("SENSEX","^BSESN")]
 @st.cache_data(ttl=300,show_spinner=False)
 def fetch_index_history(period="1mo"):
@@ -152,6 +197,30 @@ def fetch_portfolio_history(symbols):
     result.attrs["excluded_symbols"]=excluded
     result.attrs["requested_symbols"]=list(requested)
     return result
+
+
+@st.cache_data(ttl=300,show_spinner=False)
+def fetch_alert_observations(symbols):
+    requested={str(symbol).strip().upper():str(symbol).strip().upper() for symbol in symbols if str(symbol).strip()}
+    histories=fetch_mapped_batch_history(
+        YahooFinanceProvider(), requested, period="5d", interval="1d", batch_size=50
+    )
+    observations={}
+    for symbol, history in histories.items():
+        close=pd.to_numeric(history.frame["close"],errors="coerce").dropna()
+        if close.empty:
+            continue
+        prior=float(close.iloc[-2]) if len(close)>=2 else np.nan
+        last=float(close.iloc[-1])
+        observations[symbol]={
+            "price":last,
+            "daily_change_pct":(last/prior-1)*100 if pd.notna(prior) and prior>0 else np.nan,
+            "as_of":pd.Timestamp(close.index[-1]).isoformat(),
+            "provider":history.provenance.provider,
+            "data_status":history.provenance.data_status,
+            "exchange_authorised":history.provenance.is_exchange_authorised,
+        }
+    return observations
 
 
 @st.cache_data(ttl=900,show_spinner=False)
@@ -214,11 +283,13 @@ def fetch_stock_history(symbol,period="2y"):
 def fetch_market_quotes():
     # Use the persisted, reconciled NIFTY 500 snapshot when present. Until a
     # verified snapshot is deployed, retain the clearly bounded NIFTY 50 fallback.
-    mapping=INDEX_SYMBOLS+[(s,t) for s,t in NIFTY50]
+    mapping=INDEX_SYMBOLS+[(s,t) for s,t in NIFTY_UNIVERSE]
     sector_by_symbol={}
-    universe_name="NIFTY 50"
+    universe_name="NIFTY 500 unavailable"
     snapshot_date=None
-    universe_status="NIFTY 50 fallback · no verified NIFTY 500 snapshot"
+    universe_status=(
+        f"NIFTY 500 snapshot unavailable · {NIFTY_UNIVERSE_ERROR or 'no reconciled instruments'}"
+    )
     try:
         snapshot=load_universe_snapshot()
         eligible=pricing_universe(snapshot)
@@ -237,13 +308,13 @@ def fetch_market_quotes():
             f"NIFTY 500 snapshot {snapshot_date} · "
             f"{len(eligible)} reconciled instruments · {snapshot.freshness}"
         )
-    except (FileNotFoundError, ValueError, KeyError, OSError):
-        pass
+    except (FileNotFoundError, ValueError, KeyError, OSError) as exc:
+        universe_status=f"NIFTY 500 snapshot invalid · {exc}"
 
     provider=YahooFinanceProvider()
-    # Intraday requests remain limited to the benchmark and original liquid
-    # large-cap watch set. The broader universe uses daily bars only.
-    intraday_instruments=dict(INDEX_SYMBOLS+[(s,t) for s,t in NIFTY50])
+    # Intraday requests remain limited to a bounded 50-symbol subset of the
+    # validated membership file. The full reconciled universe uses daily bars.
+    intraday_instruments=dict(INDEX_SYMBOLS+[(s,t) for s,t in NIFTY_UNIVERSE[:50]])
     daily_instruments=dict(mapping)
     intraday=fetch_mapped_batch_history(
         provider, intraday_instruments, period="5d", interval="5m", batch_size=50
@@ -396,14 +467,25 @@ if "atlas_page" not in st.session_state: st.session_state.atlas_page="Home"
 
 # Header and real navigation
 st.markdown('<div class="brandbar"><div class="brand"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4 35 20 20 36 5 20Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M20 11 28 20 20 29 12 20Z" fill="currentColor" opacity=".95"/><circle cx="20" cy="20" r="2.3" fill="#0b0f16"/></svg></span>ATLAS <small>FINANCE</small></div><div class="meta"><span class="status-dot"></span>THIRD-PARTY DATA &nbsp; / &nbsp; INDIA EQUITIES</div></div>',unsafe_allow_html=True)
-pages=["Home","Stock Intelligence","Fundamental Intelligence","Fundamental Screener","Market Scanners","Portfolio Review","Services","About"]
-navcols=st.columns([0.8,1.0,1.25,1.2,1.0,1.0,0.7,0.7])
+pages=["Home","Stock Intelligence","Fundamental Intelligence","Fundamental Screener","Market Scanners","Portfolio Review","Research Workspace","Services","About"]
+navcols=st.columns([0.8,1.0,1.25,1.2,1.0,1.0,1.2,0.7,0.7])
 for col,p in zip(navcols,pages):
     with col:
         if st.button(p,key="nav_"+p,use_container_width=True,type="primary" if st.session_state.atlas_page==p else "secondary"):
             st.session_state.atlas_page=p
             st.rerun()
 page=st.session_state.atlas_page
+if NIFTY_UNIVERSE_ERROR:
+    st.error(
+        "NIFTY 500 data universe is unavailable. ATLAS has disabled stock-level scanning "
+        "rather than silently falling back to a stale hard-coded watchlist. "
+        f"Refresh the published membership snapshot. Details: {NIFTY_UNIVERSE_ERROR}"
+    )
+elif _atlas_universe_snapshot.freshness == "stale":
+    st.warning(
+        f"NIFTY 500 membership snapshot is {_atlas_universe_snapshot.age_days} days old. "
+        "Stock-level results are available but membership freshness requires review."
+    )
 if page=="Market Monitor":
     page="Home"
     st.session_state.atlas_page="Home"
@@ -554,7 +636,7 @@ elif page=="Market Scanners":
         scanner_symbols=scanner_members["symbol"].dropna().astype(str).str.upper().tolist()
         scanner_universe_label=f"NIFTY 500 · {len(scanner_symbols)} reconciled instruments · snapshot {scanner_snapshot.manifest['snapshot_date']}"
     except (FileNotFoundError,ValueError,KeyError,OSError):
-        scanner_symbols=[symbol for symbol,_ in NIFTY50]
+        scanner_symbols=[symbol for symbol,_ in NIFTY_UNIVERSE]
         scanner_universe_label=f"NIFTY 50 fallback · {len(scanner_symbols)} instruments · no verified NIFTY 500 snapshot"
     st.caption(scanner_universe_label)
     st.markdown("**Scan definition**")
@@ -639,7 +721,7 @@ elif page=="Stock Intelligence":
         }
         st.caption(f"Universe: reconciled NIFTY 500 snapshot dated {snapshot.manifest['snapshot_date']} ({snapshot.freshness}).")
     except (FileNotFoundError, ValueError, KeyError, OSError):
-        stock_options={symbol:ticker for symbol,ticker in NIFTY50}
+        stock_options={symbol:ticker for symbol,ticker in NIFTY_UNIVERSE}
         st.warning("No verified NIFTY 500 snapshot is deployed. Search is restricted to the NIFTY 50 fallback.")
     if stock_options:
         selected=st.selectbox("Select listed instrument",options=sorted(stock_options),index=0,key="atlas_stock_select")
@@ -735,7 +817,7 @@ elif page=="Fundamental Intelligence":
         stock_options={str(row.symbol):str(row.symbol)+".NS" for row in eligible.itertuples(index=False)}
         st.caption(f"Universe: reconciled NIFTY 500 snapshot dated {snapshot.manifest['snapshot_date']} ({snapshot.freshness}).")
     except (FileNotFoundError,ValueError,KeyError,OSError):
-        stock_options={symbol:ticker for symbol,ticker in NIFTY50}
+        stock_options={symbol:ticker for symbol,ticker in NIFTY_UNIVERSE}
         st.warning("No verified NIFTY 500 snapshot is deployed. Company selection is restricted to the NIFTY 50 fallback.")
     if stock_options:
         c1,c2=st.columns([2,1])
@@ -838,7 +920,7 @@ elif page=="Fundamental Screener":
         }
         st.caption(f"Universe: reconciled NIFTY 500 snapshot dated {snapshot.manifest['snapshot_date']} ({snapshot.freshness}).")
     except (FileNotFoundError,ValueError,KeyError,OSError):
-        stock_options={symbol:ticker for symbol,ticker in NIFTY50}
+        stock_options={symbol:ticker for symbol,ticker in NIFTY_UNIVERSE}
         bank_symbols={"AXISBANK","HDFCBANK","ICICIBANK","INDUSINDBK","KOTAKBANK"}
         nbfc_symbols={"BAJFINANCE","BAJAJFINSV","CHOLAFIN","JIOFIN"}
         insurer_symbols={"HDFCLIFE","SBILIFE"}
@@ -1168,6 +1250,7 @@ elif page=="Portfolio Review":
                     new,issues=import_holdings(raw)
                     st.session_state.atlas_holdings=new; st.session_state.atlas_issues=issues
                     st.session_state.atlas_source=upload.name+(f" / {sheet_name}" if sheet_name else "")
+                    st.session_state.atlas_source_sha256=hashlib.sha256(upload.getvalue()).hexdigest()
                     st.session_state.atlas_analysed=True; st.session_state.atlas_import_error=""
                     st.rerun()
                 except Exception as exc:
@@ -1205,7 +1288,8 @@ elif page=="Portfolio Review":
                         if v!="Not supplied": mapping[k]=v
                     new,issues=import_holdings(raw,mapping)
                     st.session_state.atlas_holdings=new; st.session_state.atlas_issues=issues
-                    st.session_state.atlas_source=upload.name; st.session_state.atlas_analysed=True
+                    st.session_state.atlas_source=upload.name; st.session_state.atlas_source_sha256=hashlib.sha256(upload.getvalue()).hexdigest()
+                    st.session_state.atlas_analysed=True
                     st.session_state.atlas_import_error=""; st.rerun()
                 except Exception as exc: st.error(f"Import failed: {exc}")
     panel_close()
@@ -1219,7 +1303,77 @@ elif page=="Portfolio Review":
     if ledger_upload is not None:
         try:
             ledger_frame=pd.read_csv(ledger_upload)
-            ledger_result=process_ledger(ledger_frame)
+            _corporate_events=pd.DataFrame()
+            _normalized_ledger_for_identity=normalise_ledger(ledger_frame)
+            _corporate_symbols=_normalized_ledger_for_identity["symbol"].dropna().astype(str).str.strip().str.upper().unique().tolist()
+            _corporate_isins=sorted({
+                SYMBOL_TO_ISIN[symbol] for symbol in _corporate_symbols
+                if symbol in SYMBOL_TO_ISIN
+            })
+            _corporate_store_configured=bool(os.getenv("ATLAS_CORPORATE_ACTIONS_DATABASE_URL") or os.getenv("ATLAS_APP_DATABASE_URL"))
+            if _corporate_isins and _corporate_store_configured:
+                try:
+                    _corporate_events=load_verified_nse_corporate_actions(isins=_corporate_isins)
+                except Exception as exc:
+                    st.warning(f"Verified NSE corporate-action feed unavailable; FIFO results use unadjusted transactions: {exc}")
+            elif not _corporate_store_configured:
+                st.warning("Corporate-action database is not configured; FIFO results do not include split, bonus or dividend event adjustments.")
+            try:
+                ledger_result=process_ledger(
+                    ledger_frame,
+                    symbol_to_isin=SYMBOL_TO_ISIN,
+                    corporate_actions=_corporate_events,
+                )
+            except CorporateActionAccountingError as exc:
+                st.warning(f"Corporate-action evidence failed validation; no actions were applied to FIFO lots: {exc}")
+                ledger_result=process_ledger(ledger_frame,symbol_to_isin=SYMBOL_TO_ISIN)
+            corporate_dividends=ledger_result.dividend_entitlements
+            if ledger_result.applied_corporate_action_ids:
+                st.caption(
+                    f"Applied {len(ledger_result.applied_corporate_action_ids)} verified NSE corporate-action "
+                    "events chronologically through the FIFO ledger. Only exact-ISIN, verified events are applied."
+                )
+            elif _corporate_store_configured:
+                st.caption("No verified NSE corporate-action events were applied to the open FIFO lots. The RSS feed is incomplete; absence of an applied event is not proof that no action occurred.")
+            if ledger_result.open_lots["isin"].isna().any():
+                st.warning("Some open FIFO lots lack an exact NIFTY 500 ISIN mapping and were excluded from corporate-action adjustment.")
+            if not corporate_dividends.empty:
+                st.info("Estimated dividend entitlements are shown separately and are not added to ledger cash; reconcile them against broker statement payments to avoid double counting.")
+                st.dataframe(corporate_dividends,use_container_width=True,hide_index=True)
+            if AUTHENTICATED_USER_ID:
+                persist_col1, persist_col2, persist_col3 = st.columns([1, 1, 1.2])
+                with persist_col1:
+                    persist_account = st.text_input("Private account name", value="Primary portfolio", key="atlas_persist_account")
+                with persist_col2:
+                    persist_broker = st.text_input("Broker", value="Broker statement", key="atlas_persist_broker")
+                with persist_col3:
+                    st.caption("Imports are tenant-isolated. Exact repeated rows are flagged for review, not silently double-counted.")
+                if st.button("Save ledger to private workspace", type="primary", key="atlas_save_ledger"):
+                    try:
+                        _digest = hashlib.sha256(ledger_upload.getvalue()).hexdigest()
+                        _saved = persist_ledger_import(
+                            ledger_frame,
+                            user_id=AUTHENTICATED_USER_ID,
+                            account_name=persist_account,
+                            broker_name=persist_broker,
+                            file_sha256=_digest,
+                        )
+                        st.success(
+                            f"Ledger {_saved['status']}: {_saved['accepted_count']} accepted, "
+                            f"{_saved['review_count']} rows require duplicate review."
+                        )
+                        _statement_rows=list_statement_rows(
+                            user_id=AUTHENTICATED_USER_ID,batch_id=_saved["batch_id"]
+                        )
+                        if not _statement_rows.empty:
+                            with st.expander("Broker statement reconciliation details",expanded=_saved["review_count"]>0):
+                                st.dataframe(_statement_rows,use_container_width=True,hide_index=True)
+                    except Exception as exc:
+                        st.error(f"Private ledger persistence unavailable: {exc}")
+            elif AUTH_REQUIRED:
+                st.error("A signed-in identity is required to save a private portfolio.")
+            else:
+                st.caption("This session is not authenticated. Enable ATLAS_REQUIRE_AUTH and configure Streamlit OIDC to save private portfolio data.")
             l1,l2,l3,l4=st.columns(4)
             with l1: metric("REALISED P&L",money(ledger_result.realised_pnl),"FIFO, net of sell charges")
             with l2: metric("DIVIDEND INCOME",money(ledger_result.dividend_income),"Retained as ledger cash")
@@ -1269,6 +1423,33 @@ elif page=="Portfolio Review":
         st.markdown('<div class="panel"><div class="eyebrow">AWAITING YOUR DATA</div><h3>No portfolio has been analysed</h3><p>Your metrics will appear only after you upload and analyse your own holdings. ATLAS will not show a made-up sample portfolio as if it were yours.</p></div>',unsafe_allow_html=True)
     else:
         h,total=analyse(st.session_state.atlas_holdings.copy())
+        if AUTHENTICATED_USER_ID:
+            persist_a, persist_b, persist_c = st.columns([1,1,1.2])
+            with persist_a:
+                holdings_account=st.text_input("Snapshot account",value="Primary portfolio",key="atlas_holdings_account")
+            with persist_b:
+                holdings_broker=st.text_input("Snapshot broker",value="Broker statement",key="atlas_holdings_broker")
+            with persist_c:
+                if st.button("Save holdings snapshot",key="atlas_save_holdings",type="primary"):
+                    try:
+                        source_hash=st.session_state.get("atlas_source_sha256")
+                        if not source_hash: raise PortfolioStoreError("Re-upload the source statement to establish its file hash.")
+                        saved_snapshot=persist_holdings_snapshot(
+                            h.copy(),
+                            user_id=AUTHENTICATED_USER_ID,
+                            account_name=holdings_account,
+                            broker_name=holdings_broker,
+                            file_sha256=source_hash,
+                            validation_issues=st.session_state.get("atlas_issues",[]),
+                        )
+                        st.success(f"Holdings snapshot {saved_snapshot['status']}: {saved_snapshot['snapshot_id']}")
+                    except Exception as exc: st.error(f"Could not persist holdings snapshot: {exc}")
+            try:
+                _saved_snapshots=list_holdings_snapshots(user_id=AUTHENTICATED_USER_ID)
+                if not _saved_snapshots.empty:
+                    with st.expander("Saved holdings snapshots"):
+                        st.dataframe(_saved_snapshots,use_container_width=True,hide_index=True)
+            except Exception as exc: st.warning(f"Saved holdings history unavailable: {exc}")
         cost=h["Cost value"].sum(min_count=len(h)); pnl=h["P&L"].sum(min_count=len(h))
         ret=(total/cost-1)*100 if pd.notna(cost) and cost>0 else np.nan
         st.caption(f"ANALYSIS SOURCE · {st.session_state.atlas_source} · {len(h)} unique positions")
@@ -1428,17 +1609,153 @@ elif page=="Portfolio Review":
         st.markdown('<div class="smallnote">Market values use the uploaded statement. Historical risk is calculated only where provider price history is available; unavailable symbols are explicitly excluded and coverage is shown.</div>',unsafe_allow_html=True)
     
 
+elif page=="Research Workspace":
+    hero("PRIVATE RESEARCH WORKSPACE","Save your process. <em>Keep your evidence.</em>","Private watchlists, reproducible scan configurations, EOD price alerts and research notes. All saved objects are scoped to your authenticated account.")
+    if not AUTHENTICATED_USER_ID:
+        st.info("Sign in is required. Set ATLAS_REQUIRE_AUTH=true and configure Streamlit OIDC before using private research storage.")
+    elif not os.getenv("ATLAS_APP_DATABASE_URL"):
+        st.warning("Private storage is not configured. Set ATLAS_APP_DATABASE_URL and apply migration 006 before saving.")
+    else:
+        tab_watch, tab_scans, tab_alerts, tab_notes = st.tabs(["Watchlists","Saved scans","Price alerts","Research notes"])
+        with tab_watch:
+            heading("Private watchlists","Save up to 500 validated NIFTY 500 symbols per watchlist.")
+            watch_name=st.text_input("Watchlist name",key="atlas_watchlist_name")
+            watch_symbols=st.text_area("Symbols (comma or newline separated)",key="atlas_watchlist_symbols")
+            if st.button("Save watchlist",key="atlas_save_watchlist",type="primary"):
+                symbols=list(dict.fromkeys(x.strip().upper() for x in watch_symbols.replace(",", "\\n").splitlines() if x.strip()))
+                allowed={symbol for symbol,_ in NIFTY_UNIVERSE}
+                invalid=[symbol for symbol in symbols if symbol not in allowed]
+                if invalid:
+                    st.error("Unknown or unreconciled NIFTY 500 symbols: "+", ".join(invalid[:20]))
+                else:
+                    try:
+                        watch_id=save_watchlist(user_id=AUTHENTICATED_USER_ID,name=watch_name,symbols=symbols)
+                        st.success(f"Saved watchlist {watch_id}.")
+                    except Exception as exc: st.error(f"Could not save watchlist: {exc}")
+            try:
+                saved_watchlists=list_watchlists(user_id=AUTHENTICATED_USER_ID)
+                if not saved_watchlists.empty:
+                    st.dataframe(saved_watchlists,use_container_width=True,hide_index=True)
+                else: st.caption("No saved watchlists yet.")
+            except Exception as exc: st.error(f"Could not load saved watchlists: {exc}")
+
+        with tab_scans:
+            heading("Reproducible scan configurations","Store filter definitions, universe and analysis parameters; results are not frozen as current market facts.")
+            scan_name=st.text_input("Scan name",key="atlas_scan_name")
+            scan_type=st.selectbox("Scan type",["fundamental","technical","sector","custom"],key="atlas_scan_type")
+            scan_config=st.text_area("Configuration JSON",value='{"universe":"NIFTY500","filters":{},"version":1}',height=130,key="atlas_scan_config")
+            if st.button("Save scan configuration",key="atlas_save_scan",type="primary"):
+                try:
+                    configuration=json.loads(scan_config)
+                    if not isinstance(configuration,dict): raise ValueError("Configuration must be a JSON object.")
+                    scan_id=save_scan(user_id=AUTHENTICATED_USER_ID,name=scan_name,scan_type=scan_type,configuration=configuration)
+                    st.success(f"Saved scan {scan_id}.")
+                except Exception as exc: st.error(f"Could not save scan: {exc}")
+            try:
+                saved_scans=list_saved_scans(user_id=AUTHENTICATED_USER_ID)
+                if not saved_scans.empty: st.dataframe(saved_scans,use_container_width=True,hide_index=True)
+                else: st.caption("No saved scans yet.")
+            except Exception as exc: st.error(f"Could not load saved scans: {exc}")
+
+        with tab_alerts:
+            heading("EOD price alerts","Evaluate saved price thresholds on demand using timestamped third-party daily closes. These are not exchange-authorised real-time alerts.")
+            alert_name=st.text_input("Alert name",key="atlas_alert_name")
+            alert_symbols=[symbol for symbol,_ in NIFTY_UNIVERSE]
+            if alert_symbols:
+                alert_symbol=st.selectbox("Symbol",alert_symbols,key="atlas_alert_symbol")
+            else:
+                alert_symbol=st.text_input("Symbol",key="atlas_alert_symbol_fallback").strip().upper()
+            alert_type=st.selectbox("Condition",["price_above","price_below","daily_change_pct_above","daily_change_pct_below"],key="atlas_alert_type")
+            threshold=st.number_input("Threshold (₹ for price; % for daily change)",value=100.0,key="atlas_alert_threshold")
+            if st.button("Save price alert",key="atlas_save_alert",type="primary"):
+                try:
+                    alert_id=save_alert(
+                        user_id=AUTHENTICATED_USER_ID,name=alert_name,alert_type=alert_type,
+                        configuration={"symbol":alert_symbol,"threshold":float(threshold)},
+                    )
+                    st.success(f"Saved alert {alert_id}.")
+                except Exception as exc: st.error(f"Could not save alert: {exc}")
+            try:
+                saved_alerts=list_alerts(user_id=AUTHENTICATED_USER_ID)
+                if not saved_alerts.empty:
+                    st.dataframe(saved_alerts,use_container_width=True,hide_index=True)
+                    if st.button("Evaluate enabled alerts now",key="atlas_evaluate_alerts"):
+                        enabled=saved_alerts.loc[saved_alerts["is_enabled"].astype(bool)]
+                        symbols=sorted({
+                            str(item.get("symbol","")).upper()
+                            for item in enabled["configuration"]
+                            if isinstance(item,dict) and item.get("symbol")
+                        })
+                        with st.spinner("Retrieving timestamped EOD observations…"):
+                            observations=fetch_alert_observations(symbols)
+                        evaluations=[]
+                        for alert in enabled.itertuples(index=False):
+                            try:
+                                config=alert.configuration if isinstance(alert.configuration,dict) else json.loads(alert.configuration)
+                                observation=observations.get(str(config.get("symbol","")).upper())
+                                if not observation: raise AlertEvaluationError("No valid provider observation for this symbol.")
+                                result=evaluate_price_alert(alert.alert_type,config,observation)
+                                record_alert_evaluation(user_id=AUTHENTICATED_USER_ID,alert_id=str(alert.alert_id),triggered=result["triggered"])
+                                evaluations.append(result)
+                            except Exception as exc:
+                                evaluations.append({"symbol":str(getattr(alert,"name","Alert")),"triggered":False,"error":str(exc)})
+                        if evaluations:
+                            evaluation_frame=pd.DataFrame(evaluations)
+                            st.dataframe(evaluation_frame,use_container_width=True,hide_index=True)
+                            triggered=[item for item in evaluations if item.get("triggered")]
+                            if triggered: st.warning(f"{len(triggered)} alert condition(s) triggered.")
+                            else: st.success("No saved alert conditions triggered on the retrieved observations.")
+                        else: st.caption("No enabled alerts to evaluate.")
+                else: st.caption("No saved alerts yet.")
+            except Exception as exc: st.error(f"Could not load/evaluate alerts: {exc}")
+            st.caption("Alert evaluation is currently user-initiated in the workspace. Email, push and scheduled background delivery require a configured notification service and deployment credentials.")
+
+        with tab_notes:
+            heading("Research notes","Store thesis notes against exact NSE symbols.")
+            note_symbols=[symbol for symbol,_ in NIFTY_UNIVERSE]
+            if note_symbols: note_symbol=st.selectbox("Company",note_symbols,key="atlas_note_symbol")
+            else: note_symbol=st.text_input("NSE symbol",key="atlas_note_symbol_fallback").strip().upper()
+            note_title=st.text_input("Note title",key="atlas_note_title")
+            note_body=st.text_area("Research note",height=160,key="atlas_note_body")
+            note_tags=st.text_input("Tags (comma separated)",key="atlas_note_tags")
+            if st.button("Save research note",key="atlas_save_note",type="primary"):
+                try:
+                    note_id=save_research_note(
+                        user_id=AUTHENTICATED_USER_ID,symbol=note_symbol,title=note_title,
+                        note_body=note_body,tags=[x.strip() for x in note_tags.split(",") if x.strip()],
+                    )
+                    st.success(f"Saved note {note_id}.")
+                except Exception as exc: st.error(f"Could not save research note: {exc}")
+            try:
+                notes=list_research_notes(user_id=AUTHENTICATED_USER_ID)
+                if not notes.empty: st.dataframe(notes,use_container_width=True,hide_index=True)
+                else: st.caption("No research notes yet.")
+            except Exception as exc: st.error(f"Could not load research notes: {exc}")
+
+        with st.expander("Delete my private workspace",expanded=False):
+            st.warning("This permanently deletes your saved portfolios, broker imports, holdings snapshots, watchlists, scans, alerts and research notes. It does not delete the OIDC identity or exchange-wide ATLAS data.")
+            delete_confirmation=st.text_input("Type DELETE to confirm",key="atlas_delete_workspace_confirmation")
+            if st.button("Permanently delete my workspace",key="atlas_delete_workspace",type="secondary"):
+                if delete_confirmation != "DELETE":
+                    st.error("Exact confirmation text is required.")
+                else:
+                    try:
+                        deleted_counts=delete_user_workspace(user_id=AUTHENTICATED_USER_ID)
+                        st.success(f"Private workspace deleted. Records removed: {deleted_counts}")
+                        st.rerun()
+                    except Exception as exc: st.error(f"Workspace deletion failed: {exc}")
+
 elif page=="Services":
     hero("WHAT ATLAS OFFERS / RESEARCH SERVICES","A connected research <em>workflow.</em>","ATLAS is designed to help investors and analysts move from market observation to portfolio measurement and structured research. These are the current capabilities and the roadmap—not claims that unfinished tools are already operational.")
     services=[
-    ("01","Market Monitor","Benchmark and constituent quote monitoring for NIFTY 50, Bank Nifty and Sensex, with percentage-change sorting and availability checks.","Available in this build"),
+    ("01","Market Monitor","Benchmark monitoring plus daily quote coverage for the validated NIFTY 500 universe; intraday polling is restricted to a smaller liquid subset.","Available in this build; third-party data"),
     ("02","Portfolio Review","CSV/Excel holdings import, validation, duplicate consolidation, allocation, cost basis and unrealised P&L.","Available in this build"),
     ("03","Portfolio Construction","Concentration diagnostics, top-position exposure, missing cost-basis flags and prioritised review prompts.","Available in this build"),
     ("04","Equity Research","Company fundamentals, financial statements, valuation, peer comparison and earnings-quality analysis.","Planned"),
     ("05","News & Events Intelligence","Company-matched news, corporate announcements, earnings calendar and event-impact research.","Planned"),
     ("06","Quantitative Research","Backtesting, benchmark comparison, walk-forward validation, portfolio optimisation and scenario analysis.","Planned"),
     ("07","Risk Analytics","Volatility, drawdown, VaR, expected shortfall, factor exposure and stress testing.","Planned"),
-    ("08","Research Workspace","Saved screens, watchlists, research notes, reports and persistent user workspaces.","Planned"),
+    ("08","Research Workspace","Tenant-scoped watchlists, saved scan configurations, EOD price alerts and research notes are implemented; OIDC and private database deployment are required to activate persistence.","Implemented; deployment-gated"),
     ("09","Market Scanners","On-demand daily technical screening across the reconciled NIFTY 500 universe, with RSI, trend, MACD, volume filters and coverage diagnostics.","Available in this build")]
     for i in range(0,len(services),2):
         a,b=st.columns(2)
@@ -1479,7 +1796,7 @@ else:
     ("2. Informational purpose","ATLAS provides market information, portfolio calculations and research utilities. Nothing on the platform is investment advice, a recommendation, solicitation, offer, or assurance of returns."),
     ("3. No regulated services","ATLAS does not claim to be registered with SEBI as an investment adviser, research analyst, broker, portfolio manager or exchange. No regulated service is offered through this development build."),
     ("4. Market data","Market quotes may be delayed, incomplete, stale or unavailable. Third-party data providers and exchanges control data availability and licensing. Verify important prices and corporate actions with official sources before acting."),
-    ("5. User data and uploads","You are responsible for ensuring that you have the right to upload any portfolio or financial data. Uploaded files are processed in the application session. Do not upload credentials, passwords, API keys or highly sensitive personal information. This build does not provide a production-grade private financial vault."),
+    ("5. User data and uploads","You are responsible for ensuring that you have the right to upload any portfolio or financial data. In development mode, uploads are processed in the application session. Private persistent storage is available only after OIDC, migration 006, a restricted application database role and deployment secrets have been configured and verified. Do not upload credentials, passwords or API keys."),
     ("6. Accuracy and availability","The application is provided on an as-is and as-available basis. Calculations depend on the accuracy, completeness and format of the supplied data. Software defects, provider outages and data errors may occur."),
     ("7. No execution or custody","ATLAS does not connect to a broker for order placement, hold funds, execute trades or take custody of assets."),
     ("8. Limitation of responsibility","To the extent permitted by applicable law, the project and its contributors disclaim liability for losses arising from reliance on platform outputs, data interruptions, calculation errors or investment decisions."),
@@ -1507,7 +1824,7 @@ if "atlas_quotes" in st.session_state and st.session_state.atlas_quotes is not N
         change=float(row["Change %"]) if pd.notna(row["Change %"]) else None
         change_text=f"{change:+.2f}%" if change is not None else "—"
         tone="positive" if change is not None and change>=0 else "negative"
-        entries.append(f'<span class="market-tape-item"><b>{symbol}</b><strong>{value}</strong><em class="{tone}">{change_text}</em></span>')
+        entries.append(f'<span class="market-tape-item"><b>{html_escape(symbol, quote=True)}</b><strong>{html_escape(value, quote=True)}</strong><em class="{tone}">{html_escape(change_text, quote=True)}</em></span>')
     if entries:
         tape_html="".join(entries)
         st.markdown(f'<div class="atlas-market-tape" role="region" aria-label="Indian market ticker"><div class="market-tape-track"><div class="market-tape-group">{tape_html}</div><div class="market-tape-group" aria-hidden="true">{tape_html}</div></div></div>',unsafe_allow_html=True)

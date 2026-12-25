@@ -1,0 +1,69 @@
+name: ATLAS NIFTY 500 Membership Refresh
+
+on:
+  schedule:
+    # Weekly Monday refresh after the Indian cash-market session.
+    - cron: "30 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: atlas-nifty500-membership-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install refresh dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pandas>=2.2,<3" "requests>=2.32,<3"
+      - name: Fetch and validate published NIFTY 500 membership
+        run: python -m scripts.refresh_nifty500_membership --output-dir data/universe
+      - name: Verify exact 500-member snapshot
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import pandas as pd
+          manifests = sorted(Path("data/universe").glob("nifty500_manifest_*.json"))
+          if not manifests:
+              raise SystemExit("No NIFTY 500 manifest produced.")
+          manifest = json.loads(manifests[-1].read_text())
+          stamp = pd.Timestamp(manifest["snapshot_date"]).strftime("%Y%m%d")
+          members = pd.read_csv(f"data/universe/nifty500_instruments_{stamp}.csv", dtype="string")
+          if len(members) != 500 or members["symbol"].nunique() != 500:
+              raise SystemExit("NIFTY 500 must contain exactly 500 unique symbols.")
+          if members["isin"].isna().any() or members["isin"].nunique() != 500:
+              raise SystemExit("NIFTY 500 must contain exactly 500 unique published ISINs.")
+          if members["match_status"].ne("matched").any():
+              raise SystemExit("Membership contains unresolved identities.")
+          if manifest["constituent_count"] != 500 or manifest["matched_count"] != 500:
+              raise SystemExit("Manifest counts do not match the verified membership.")
+          print(f"Verified {len(members)} NIFTY 500 members; snapshot {manifest['snapshot_date']}.")
+          PY
+      - name: Commit refreshed membership snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/universe/nifty500_instruments_*.csv data/universe/nifty500_manifest_*.json data/universe/nifty500_reconciliation_*.csv data/universe/nifty500_membership_changes_*.csv
+          if git diff --cached --quiet; then
+            echo "Published membership is unchanged; no commit required."
+          else
+            git commit -m "data: refresh published NIFTY 500 membership"
+            git push origin HEAD:main
+          fi

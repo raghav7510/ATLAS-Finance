@@ -1,0 +1,132 @@
+name: ATLAS Daily Corporate Action Reconciliation
+
+on:
+  schedule:
+    # 16:45 IST daily. Weekend runs keep the 36-hour reconciliation
+    # freshness gate from falsely failing on Monday after a weekend gap.
+    - cron: "15 11 * * *"
+  workflow_dispatch:
+    inputs:
+      lookback_days:
+        description: Reconciliation window in calendar days
+        required: true
+        default: "365"
+        type: string
+      period:
+        description: Yahoo Finance history period
+        required: true
+        default: "5y"
+        type: string
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: atlas-corporate-action-reconciliation
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install application dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pandas>=2.2,<3" "yfinance>=0.2.66,<1" "psycopg[binary]>=3.2,<4"
+
+      - name: Require durable database configuration
+        env:
+          DATABASE_URL: ${{ secrets.ATLAS_DEV_DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Repository secret ATLAS_DEV_DATABASE_URL is missing."
+            exit 1
+          fi
+
+      - name: Reconcile NSE actions against Yahoo Finance
+        env:
+          DATABASE_URL: ${{ secrets.ATLAS_DEV_DATABASE_URL }}
+          LOOKBACK_DAYS: ${{ inputs.lookback_days || '365' }}
+          PERIOD: ${{ inputs.period || '5y' }}
+        run: |
+          python -m scripts.reconcile_nse_corporate_actions \
+            --lookback-days "$LOOKBACK_DAYS" \
+            --period "$PERIOD" \
+            --output reports/corporate_actions/yahoo_nse_reconciliation.json
+
+      - name: Upload reconciliation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-corporate-action-reconciliation-${{ github.run_id }}
+          path: reports/corporate_actions/
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Open or update reconciliation review issue
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = '[ATLAS] Corporate-action reconciliation requires review';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = [
+              '## Corporate-action reconciliation requires review',
+              '',
+              `- **Workflow run:** [${context.runId}](${runUrl})`,
+              `- **Commit:** \`${context.sha}\``,
+              `- **Ref:** \`${context.ref}\``,
+              `- **Report:** [Download reconciliation evidence](${runUrl}#artifacts)`,
+              '',
+              'Inspect the exact report status, duplicate source observations, identity resolution and provider coverage. Do not convert provider-only events into verified exchange actions or apply unreviewed events to portfolio accounting. Resolve the source/data issue and rerun the workflow before closing this incident.'
+            ].join('\\n');
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo,
+              state: 'open', per_page: 100
+            });
+            const existing = issues.find(issue => !issue.pull_request && issue.title === title);
+            if (existing) {
+              await github.rest.issues.update({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: existing.number, body
+              });
+              core.info(`Updated reconciliation incident #${existing.number}`);
+            } else {
+              const created = await github.rest.issues.create({
+                owner: context.repo.owner, repo: context.repo.repo, title, body
+              });
+              core.info(`Opened reconciliation incident #${created.data.number}`);
+            }
+
+      - name: Resolve reconciliation review issue after a successful run
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = '[ATLAS] Corporate-action reconciliation requires review';
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo,
+              state: 'open', per_page: 100
+            });
+            const existing = issues.find(issue => !issue.pull_request && issue.title === title);
+            if (existing) {
+              await github.rest.issues.update({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: existing.number,
+                state: 'closed',
+                state_reason: 'completed',
+                body: existing.body + `\\n\\nResolved by successful reconciliation run [${context.runId}](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}).`
+              });
+              core.info(`Resolved reconciliation incident #${existing.number}`);
+            }

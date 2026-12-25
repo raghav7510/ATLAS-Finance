@@ -2,6 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from atlas.corporate_action_accounting import CorporateActionAccountingError
+
 from atlas.ledger import (
     LedgerError,
     normalise_ledger,
@@ -126,3 +128,77 @@ def test_xirr_accepts_timezone_aware_valuation_dates():
     })
     result = xirr(flows, 1100, pd.Timestamp("2026-01-01", tz="Asia/Kolkata"))
     assert result == pytest.approx(10.0, abs=0.01)
+
+def test_ledger_preserves_open_lot_dates_and_isin_identity_for_corporate_actions():
+    frame = ledger([
+        ["2026-01-01", "DEPOSIT", "", np.nan, np.nan, 0, 0, 10000],
+        ["2026-01-02", "BUY", "INFY", 10, 100, 10, 0, np.nan],
+        ["2026-01-03", "BUY", "INFY", 5, 120, 0, 0, np.nan],
+        ["2026-01-04", "SELL", "INFY", 12, 130, 5, 0, np.nan],
+    ])
+    result = process_ledger(frame, symbol_to_isin={"INFY": "INE009A01021"})
+    assert len(result.open_lots) == 1
+    lot = result.open_lots.iloc[0]
+    assert lot["isin"] == "INE009A01021"
+    assert lot["symbol"] == "INFY"
+    assert lot["acquired_at"] == pd.Timestamp("2026-01-03")
+    assert lot["quantity"] == pytest.approx(3)
+    assert lot["cost_basis"] == pytest.approx(360)
+
+def test_verified_split_is_applied_before_post_ex_date_fifo_sale():
+    frame = ledger([
+        ["2026-01-01", "DEPOSIT", "", np.nan, np.nan, 0, 0, 20000],
+        ["2026-01-02", "BUY", "INFY", 100, 100, 0, 0, np.nan],
+        ["2026-01-05", "SELL", "INFY", 150, 60, 0, 0, np.nan],
+    ])
+    actions = pd.DataFrame([
+        {
+            "event_id": "dividend-1", "isin": "INE009A01021",
+            "ex_date": "2026-01-03", "event_type": "dividend",
+            "value": 5.0, "value_unit": "INR_PER_SHARE",
+            "verification_status": "verified", "source_authority": "NSE",
+        },
+        {
+            "event_id": "split-1", "isin": "INE009A01021",
+            "ex_date": "2026-01-04", "event_type": "stock_split",
+            "value": 2.0, "value_unit": "NEW_SHARES_PER_OLD_SHARE",
+            "verification_status": "verified", "source_authority": "NSE",
+        },
+    ])
+    result = process_ledger(
+        frame,
+        symbol_to_isin={"INFY": "INE009A01021"},
+        corporate_actions=actions,
+        as_of="2026-01-10",
+    )
+    # 100 shares become 200 before the sale; FIFO releases half the cost basis.
+    assert result.realised_pnl == pytest.approx(1500)
+    assert result.positions.iloc[0]["quantity"] == pytest.approx(50)
+    assert result.positions.iloc[0]["cost_basis"] == pytest.approx(2500)
+    assert result.positions.iloc[0]["average_cost"] == pytest.approx(50)
+    assert result.open_lots.iloc[0]["quantity"] == pytest.approx(50)
+    assert result.dividend_entitlements.iloc[0]["cash_entitlement"] == pytest.approx(500)
+    # Dividend estimates are not posted to cash; broker reconciliation prevents double counting.
+    assert result.dividend_income == pytest.approx(0)
+    assert result.cash_balance == pytest.approx(19000)
+    assert result.applied_corporate_action_ids == ["dividend-1", "split-1"]
+
+
+def test_unverified_corporate_action_cannot_change_fifo_sell_capacity():
+    frame = ledger([
+        ["2026-01-01", "BUY", "INFY", 100, 100, 0, 0, np.nan],
+        ["2026-01-04", "SELL", "INFY", 150, 60, 0, 0, np.nan],
+    ])
+    actions = pd.DataFrame([{
+        "event_id": "split-1", "isin": "INE009A01021",
+        "ex_date": "2026-01-03", "event_type": "stock_split",
+        "value": 2.0, "value_unit": "NEW_SHARES_PER_OLD_SHARE",
+        "verification_status": "pending", "source_authority": "NSE",
+    }])
+    with pytest.raises(CorporateActionAccountingError, match="verified"):
+        process_ledger(
+            frame,
+            symbol_to_isin={"INFY": "INE009A01021"},
+            corporate_actions=actions,
+            as_of="2026-01-10",
+        )

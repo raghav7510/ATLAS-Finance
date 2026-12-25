@@ -8,6 +8,7 @@ font = "sans serif"
 
 [server]
 headless = true
-enableCORS = false
+enableXsrfProtection = true
+enableCORS = true
 enableStaticServing = true
-maxUploadSize = 50
+maxUploadSize = 25
