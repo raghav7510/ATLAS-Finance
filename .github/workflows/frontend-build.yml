@@ -1,0 +1,31 @@
+name: ATLAS frontend build
+
+on:
+  pull_request:
+    branches: [main, feat/corporate-actions-pipeline-release]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-build.yml'
+  push:
+    branches: [main, feat/free-tier-platform-foundation]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --package-lock-only
+      - run: npm ci
+      - run: npm run build
