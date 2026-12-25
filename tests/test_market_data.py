@@ -292,6 +292,9 @@ def test_single_provider_does_not_retry_malformed_nonempty_history(monkeypatch):
     calls = []
 
     class FakeTicker:
+        def __init__(self, ticker):
+            assert ticker == "GAIL.NS"
+
         def history(self, **kwargs):
             calls.append(kwargs)
             return valid_frame().drop(columns=["Volume"])
