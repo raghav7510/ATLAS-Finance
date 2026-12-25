@@ -206,15 +206,18 @@ class YahooFinanceProvider:
                 raw = yf.Ticker(ticker).history(
                     period=period, interval=interval, auto_adjust=False, actions=True
                 )
+            except Exception as exc:
+                last_error = exc
+            else:
                 if not isinstance(raw, pd.DataFrame) or raw.empty:
                     last_error = MarketDataError(
                         f"Yahoo Finance returned an empty history response for {ticker}."
                     )
                 else:
+                    # Validate non-empty payloads immediately; retries must not
+                    # conceal malformed or economically invalid price data.
                     clean = normalise_ohlcv(raw)
                     break
-            except Exception as exc:
-                last_error = exc
             if attempt < attempts - 1:
                 time.sleep(0.5 * (attempt + 1))
 
