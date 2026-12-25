@@ -8,11 +8,34 @@ import os
 from atlas.nse_corporate_action_health import get_nse_corporate_action_health
 
 
+def health_exit_code(report: dict, *, scope: str = "pipeline") -> int:
+    """Evaluate only the subsystem owned by the calling workflow."""
+    ingestion_ok = (
+        report.get("ingestion_status") == "fresh"
+        and report.get("master_status") == "fresh"
+    )
+    if scope == "ingestion":
+        return 0 if ingestion_ok else 2
+    if scope != "pipeline":
+        raise ValueError("scope must be 'ingestion' or 'pipeline'")
+    reconciliation_ok = (
+        report.get("reconciliation_status") in {"fresh", "never_run"}
+        and report.get("reconciliation_quality_status") in {"clear", "not_run"}
+    )
+    return 0 if ingestion_ok and reconciliation_ok else 2
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database-url", default=os.environ.get("DATABASE_URL"))
     parser.add_argument("--max-ingestion-age-minutes", type=int, default=60)
     parser.add_argument("--max-master-age-minutes", type=int, default=60)
+    parser.add_argument(
+        "--scope",
+        choices=("ingestion", "pipeline"),
+        default="pipeline",
+        help="ingestion checks RSS/master freshness only; pipeline also gates reconciliation quality.",
+    )
     args = parser.parse_args()
     if not args.database_url:
         parser.error("Set DATABASE_URL or pass --database-url.")
@@ -22,15 +45,7 @@ def main() -> int:
         max_master_age_minutes=args.max_master_age_minutes,
     )
     print(json.dumps(report, indent=2, default=str))
-    reconciliation_ok = (
-        report["reconciliation_status"] in {"fresh", "never_run"}
-        and report["reconciliation_quality_status"] in {"clear", "not_run"}
-    )
-    return 0 if (
-        report["ingestion_status"] == "fresh"
-        and report["master_status"] == "fresh"
-        and reconciliation_ok
-    ) else 2
+    return health_exit_code(report, scope=args.scope)
 
 
 if __name__ == "__main__":
