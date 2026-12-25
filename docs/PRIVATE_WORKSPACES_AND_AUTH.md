@@ -40,8 +40,8 @@ The application role must not have `BYPASSRLS`. Grant only the required table pr
 ## Migration and role release checklist
 
 1. Migration 006 is applied on the Neon `atlas-finance-dev` branch. Verify the migration ledger before any repeat application.
-2. Create a dedicated application role with no `BYPASSRLS` privilege; do not reuse the database owner or ingestion credential.
-3. Grant the role access only to the private workspace tables and required sequences, plus read-only access to the corporate-action source tables if lot adjustments are enabled.
+2. Run `scripts/provision_atlas_app_role.sql` once against the development database as the Neon project owner. It creates a dedicated `atlas_app` login with `NOSUPERUSER`, `NOBYPASSRLS`, no role/database creation and no schema ownership. It grants CRUD only on the nine tenant-scoped workspace tables and SELECT only on the six shared NSE corporate-action/reference tables.
+3. Set the role password interactively using `psql`'s `\\password atlas_app` command. Do not put the password in SQL, shell history, CI logs, GitHub, or chat. Then store the resulting connection URL only in Streamlit Community Cloud Secrets as `ATLAS_APP_DATABASE_URL`.
 4. Configure OIDC redirect URI, client credentials and cookie secret in the deployment secret store.
 5. Set `ATLAS_REQUIRE_AUTH=true` and `ATLAS_APP_DATABASE_URL` only after the restricted role and live OIDC configuration are ready.
 6. Test two distinct OIDC users: each must see only their own accounts, transactions, statement rows, holdings snapshots, saved screens, watchlists, alerts and notes. CI integration tests exist, but a live Neon application-role test is still outstanding.
